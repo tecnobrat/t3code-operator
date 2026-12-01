@@ -1,6 +1,7 @@
 package environment
 
 import (
+	"reflect"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -399,25 +400,40 @@ func TestMutateHTTPRoute(t *testing.T) {
 	}
 
 	app := route.Spec.Rules[2]
-	if len(app.Matches) != 0 || len(app.Filters) != 0 {
-		t.Errorf("app rule must match everything without auth: matches=%+v filters=%+v", app.Matches, app.Filters)
+	if len(app.Matches) != 0 {
+		t.Errorf("app rule must match everything: matches=%+v", app.Matches)
 	}
+	assertForwardedProtoHTTPS(t, app.Filters)
 	if len(app.BackendRefs) != 1 || app.BackendRefs[0].Name != WorkloadName || *app.BackendRefs[0].Port != ServerPort {
 		t.Errorf("app backendRefs = %+v", app.BackendRefs)
 	}
 }
 
-func TestMutateHTTPRouteWithoutTraefikHasNoFilters(t *testing.T) {
+func assertForwardedProtoHTTPS(t *testing.T, filters []gatewayv1.HTTPRouteFilter) {
+	t.Helper()
+	want := []gatewayv1.HTTPRouteFilter{{
+		Type: gatewayv1.HTTPRouteFilterRequestHeaderModifier,
+		RequestHeaderModifier: &gatewayv1.HTTPHeaderFilter{
+			Set: []gatewayv1.HTTPHeader{{Name: "X-Forwarded-Proto", Value: "https"}},
+		},
+	}}
+	if !reflect.DeepEqual(filters, want) {
+		t.Errorf("app filters = %+v, want only X-Forwarded-Proto: https", filters)
+	}
+}
+
+func TestMutateHTTPRouteWithoutTraefikHasNoAdminFilters(t *testing.T) {
 	cfg := validConfig()
 	cfg.TraefikForwardAuthURL = ""
 	cfg.RouteAnnotations = nil
 	route := &gatewayv1.HTTPRoute{}
 	MutateHTTPRoute(route, testEnv(), cfg)
-	for _, rule := range route.Spec.Rules {
+	for _, rule := range route.Spec.Rules[:2] {
 		if len(rule.Filters) != 0 {
 			t.Errorf("rule %+v has filters", rule)
 		}
 	}
+	assertForwardedProtoHTTPS(t, route.Spec.Rules[2].Filters)
 	if len(route.Annotations) != 0 {
 		t.Errorf("annotations = %v, want none", route.Annotations)
 	}

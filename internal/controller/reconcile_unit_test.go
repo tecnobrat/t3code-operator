@@ -42,8 +42,10 @@ func TestReconcileWithoutTraefikCreatesNoMiddleware(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, rule := range route.Spec.Rules {
-		if len(rule.Filters) != 0 {
-			t.Errorf("rule %+v references auth filters", rule)
+		for _, filter := range rule.Filters {
+			if filter.Type == gatewayv1.HTTPRouteFilterExtensionRef {
+				t.Errorf("rule %+v references auth filters", rule)
+			}
 		}
 	}
 	middlewares := &unstructured.UnstructuredList{}

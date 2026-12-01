@@ -17,7 +17,9 @@ Each `T3Environment` named `<name>` reconciles into the namespace `t3code-env-<n
   - `t3 serve`, the T3 Code web app, at `/`. It is protected by T3 Code's own device pairing.
   - `t3code-admin`, a small admin page at `/_admin`. The environment's owner uses it to create pairing links (with QR
     codes), revoke paired devices, and set up git (identity, GitHub over SSH or HTTPS).
-- **Service and HTTPRoute:** a Service, and a Gateway API HTTPRoute that attaches to your Gateway.
+- **Service and HTTPRoute:** a Service, and a Gateway API HTTPRoute that attaches to your Gateway. The route sets
+  `X-Forwarded-Proto: https` on requests to T3 Code, because its device auth checks the request scheme and some
+  gateways (Traefik) send `wss` on WebSocket upgrades.
 - **NetworkPolicy:** admits traffic only from the sources you configure, such as your gateway's namespace or your load
   balancer's subnet.
 

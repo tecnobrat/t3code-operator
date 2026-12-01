@@ -259,9 +259,23 @@ func MutateHTTPRoute(route *gatewayv1.HTTPRoute, env *t3codev1alpha1.T3Environme
 				Filters:     adminFilters(cfg),
 				BackendRefs: serviceBackend(AdminPort),
 			},
-			{BackendRefs: serviceBackend(ServerPort)},
+			{
+				Filters:     serverFilters(),
+				BackendRefs: serviceBackend(ServerPort),
+			},
 		},
 	}
+}
+
+// T3 Code checks DPoP proofs against an https URL only when X-Forwarded-Proto is exactly "https", but some gateways
+// (Traefik) send "wss" on WebSocket upgrades. Environments are always served over https, so pin it.
+func serverFilters() []gatewayv1.HTTPRouteFilter {
+	return []gatewayv1.HTTPRouteFilter{{
+		Type: gatewayv1.HTTPRouteFilterRequestHeaderModifier,
+		RequestHeaderModifier: &gatewayv1.HTTPHeaderFilter{
+			Set: []gatewayv1.HTTPHeader{{Name: "X-Forwarded-Proto", Value: "https"}},
+		},
+	}}
 }
 
 func adminFilters(cfg Config) []gatewayv1.HTTPRouteFilter {
