@@ -66,8 +66,9 @@ dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 <label class="field">Channel <select name="channel">
 <option value="latest"{{if ne .Form.Channel "nightly"}} selected{{end}}>Latest</option>
 <option value="nightly"{{if eq .Form.Channel "nightly"}} selected{{end}}>Nightly</option>
-</select><small>Follows stable releases or nightly builds; updates roll out automatically.</small></label>
-<label class="field">Image <input name="image" value="{{.Form.Image}}" placeholder="operator default"><small>Must be built from the default environment image.</small></label>
+</select><small>Stable releases or nightly builds.</small></label>
+<label class="field">Version <input name="version" value="{{.Form.Version}}" placeholder="newest"><small>Pins a T3 Code release of the channel, such as <code>0.1.13</code>. Blank follows the newest and updates automatically.</small></label>
+<label class="field">Image <input name="image" value="{{.Form.Image}}" placeholder="operator default"><small>Replaces the channel's image; must be built from the default environment image.</small></label>
 </div>
 </section>
 <section class="setting">

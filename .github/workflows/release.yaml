@@ -57,11 +57,6 @@ jobs:
         include:
           - image: operator
             dockerfile: ./deploy/Dockerfile
-          - image: environment
-            dockerfile: ./images/environment/Dockerfile
-          - image: environment-nightly
-            dockerfile: ./images/environment/Dockerfile
-            build-args: T3CODE_CHANNEL=nightly
     env:
       IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
       VERSION: ${{ needs.verify-tag.outputs.version }}
@@ -96,9 +91,6 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          build-args: |
-            ${{ matrix.build-args }}
-            VERSION=${{ env.VERSION }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

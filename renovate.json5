@@ -121,6 +121,11 @@
       groupName: "kubernetes modules",
     },
     {
+      description: ["Compare T3 Code nightlies by their full prerelease, which semver-coerced versioning drops"],
+      matchDepNames: ["pingdotgg/t3code"],
+      versioning: "semver",
+    },
+    {
       description: ["Keep the nightly environment channel on T3 Code nightly builds, apart from the stable pin"],
       matchDepNames: ["pingdotgg/t3code"],
       matchCurrentValue: "/-nightly\\./",

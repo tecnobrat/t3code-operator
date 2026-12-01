@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -62,6 +63,9 @@ func TestParseOptionsDefaults(t *testing.T) {
 	if o.env.UserHeader != "X-Forwarded-User" || o.env.GroupsHeader != "X-Forwarded-Groups" || o.groupsSeparator != "," {
 		t.Errorf("identity headers = %q, %q, %q", o.env.UserHeader, o.env.GroupsHeader, o.groupsSeparator)
 	}
+	if o.imageRefresh != 5*time.Minute {
+		t.Errorf("image refresh = %v, want 5m", o.imageRefresh)
+	}
 	if o.env.TraefikForwardAuth() || o.env.ImagePullSecret != "" {
 		t.Errorf("optional integrations enabled by default: %+v", o.env)
 	}
@@ -90,7 +94,7 @@ func TestParseOptionsAuthAndRouting(t *testing.T) {
 }
 
 func TestParseOptionsRejectsMalformedValues(t *testing.T) {
-	for _, arg := range []string{"--route-annotation=novalue", "--route-annotation==x", "--ingress-cidr=10.0.0.0", "--user-header="} {
+	for _, arg := range []string{"--image-refresh-interval=-1m", "--route-annotation=novalue", "--route-annotation==x", "--ingress-cidr=10.0.0.0", "--user-header="} {
 		if _, err := parseOptions(append(requiredArgs, arg), env(map[string]string{"ADMIN_GROUP": "admins"})); err == nil {
 			t.Errorf("%s accepted", arg)
 		}

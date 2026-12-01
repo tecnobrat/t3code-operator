@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/go-logr/logr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -19,16 +20,15 @@ import (
 
 	"github.com/tecnobrat/t3code-operator/internal/controller"
 	"github.com/tecnobrat/t3code-operator/internal/environment"
+	"github.com/tecnobrat/t3code-operator/internal/registry"
 	"github.com/tecnobrat/t3code-operator/internal/webadmin"
 )
 
 const imageRepository = "ghcr.io/tecnobrat/t3code-operator/"
 
-// version is the release this binary was built from; the default environment images use the same tag.
-var version = "latest"
-
 type options struct {
 	env             environment.Config
+	imageRefresh    time.Duration
 	metricsAddr     string
 	probeAddr       string
 	webAddr         string
@@ -66,8 +66,8 @@ func (c *cidrsFlag) Set(v string) error {
 func parseOptions(args []string, getenv func(string) string) (options, error) {
 	o := options{env: environment.Config{RouteAnnotations: map[string]string{}}}
 	fs := flag.NewFlagSet("t3code-operator", flag.ContinueOnError)
-	fs.StringVar(&o.env.DefaultImage, "environment-image", imageRepository+"environment:"+version, "Environment image for the latest channel")
-	fs.StringVar(&o.env.NightlyImage, "environment-nightly-image", imageRepository+"environment-nightly:"+version, "Environment image for the nightly channel")
+	fs.StringVar(&o.env.DefaultImage, "environment-image", imageRepository+"environment:latest", "Environment image for the latest channel; spec.version replaces its tag")
+	fs.StringVar(&o.env.NightlyImage, "environment-nightly-image", imageRepository+"environment-nightly:latest", "Environment image for the nightly channel; spec.version replaces its tag")
 	fs.StringVar(&o.env.HostnameSuffix, "hostname-suffix", "", "Appended to the environment name to form its hostname, e.g. .t3.example.com")
 	fs.StringVar(&o.env.GatewayName, "gateway-name", "", "Gateway that environment HTTPRoutes attach to")
 	fs.StringVar(&o.env.GatewayNamespace, "gateway-namespace", "", "Namespace of that Gateway")
@@ -79,6 +79,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	fs.StringVar(&o.env.IngressNamespace, "ingress-namespace", "", "Namespace allowed to reach environment pods (default --gateway-namespace unless --ingress-cidr is set)")
 	fs.Var((*cidrsFlag)(&o.env.IngressCIDRs), "ingress-cidr", "CIDR allowed to reach environment pods, such as a load balancer subnet, repeatable")
 	fs.StringVar(&o.env.ImagePullSecret, "image-pull-secret", "", "Optional pull secret name for environment pods")
+	fs.DurationVar(&o.imageRefresh, "image-refresh-interval", 5*time.Minute, "How often to look up the digest behind each environment image tag and roll environments onto a new build; 0 runs tags as they are")
 	fs.StringVar(&o.metricsAddr, "metrics-bind-address", ":8080", "Metrics endpoint address")
 	fs.StringVar(&o.probeAddr, "health-probe-bind-address", ":8081", "Health probe endpoint address")
 	fs.StringVar(&o.webAddr, "web-bind-address", ":8082", "Web admin address")
@@ -92,6 +93,9 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	if o.adminGroup == "" {
 		errs = append(errs, errors.New("--admin-group or ADMIN_GROUP is required"))
 	}
+	if o.imageRefresh < 0 {
+		errs = append(errs, errors.New("--image-refresh-interval must not be negative"))
+	}
 	if o.env.GroupsHeader == "" || o.groupsSeparator == "" {
 		errs = append(errs, errors.New("--groups-header and --groups-separator are required for the web admin"))
 	}
@@ -100,6 +104,10 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 
 func setup(mgr manager.Manager, o options) error {
 	reconciler := &controller.T3EnvironmentReconciler{Client: mgr.GetClient(), Scheme: mgr.GetScheme(), Config: o.env}
+	if o.imageRefresh > 0 {
+		reconciler.Images = &registry.Resolver{TTL: o.imageRefresh}
+		reconciler.ImageRefresh = o.imageRefresh
+	}
 	if err := reconciler.SetupWithManager(mgr); err != nil {
 		return err
 	}

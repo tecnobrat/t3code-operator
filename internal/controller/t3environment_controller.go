@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -24,10 +26,20 @@ import (
 
 const conditionReady = "Ready"
 
+// ImageResolver pins an image tag to the digest it currently points to.
+type ImageResolver interface {
+	Resolve(ctx context.Context, image string) (string, error)
+}
+
 type T3EnvironmentReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
 	Config environment.Config
+
+	// Images, when set, pins each channel or version tag to its digest, and every ImageRefresh the reconciler looks
+	// again so environments roll when the tag moves to a new build. Nil runs the tags as they are.
+	Images       ImageResolver
+	ImageRefresh time.Duration
 }
 
 // +kubebuilder:rbac:groups=t3code.tecnobrat.com,resources=t3environments,verbs=get;list;watch
@@ -48,18 +60,41 @@ func (r *T3EnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		return ctrl.Result{}, nil
 	}
 
+	var result ctrl.Result
+	if r.Images != nil && env.Spec.Image == "" {
+		result.RequeueAfter = r.ImageRefresh
+	}
+
 	deployment, err := r.reconcileObjects(ctx, env)
 	// A conflict only means another writer got there first; the retry resolves it, so it is not a status-worthy error.
 	if apierrors.IsConflict(err) {
 		return ctrl.Result{}, err
 	}
 	if err != nil {
-		statusErr := r.updateStatus(ctx, env, metav1.ConditionFalse, "ReconcileError", err.Error())
+		statusErr := r.updateStatus(ctx, env, env.Status.Image, metav1.ConditionFalse, "ReconcileError", err.Error())
 		return ctrl.Result{}, errors.Join(err, statusErr)
 	}
 
 	status, reason, message := readiness(env, deployment)
-	return ctrl.Result{}, r.updateStatus(ctx, env, status, reason, message)
+	return result, r.updateStatus(ctx, env, deployment.Spec.Template.Spec.Containers[0].Image, status, reason, message)
+}
+
+// image is the environment's image pinned to its current digest. When the registry cannot answer, the deployment
+// keeps the digest it already runs for that tag rather than restarting onto the bare tag.
+func (r *T3EnvironmentReconciler) image(ctx context.Context, env *t3codev1alpha1.T3Environment, deployment *appsv1.Deployment) string {
+	image := environment.Image(env, r.Config)
+	if r.Images == nil || env.Spec.Image != "" {
+		return image
+	}
+	pinned, err := r.Images.Resolve(ctx, image)
+	if err == nil {
+		return pinned
+	}
+	ctrl.LoggerFrom(ctx).Error(err, "cannot resolve the environment image digest", "image", image)
+	if containers := deployment.Spec.Template.Spec.Containers; len(containers) > 0 && strings.HasPrefix(containers[0].Image, image+"@") {
+		return containers[0].Image
+	}
+	return image
 }
 
 func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3codev1alpha1.T3Environment) (*appsv1.Deployment, error) {
@@ -92,7 +127,7 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 
 	deployment := &appsv1.Deployment{ObjectMeta: objectMeta(environment.WorkloadName)}
 	if err := r.ensureOwned(ctx, env, deployment, func() error {
-		environment.MutateDeployment(deployment, env, r.Config)
+		environment.MutateDeployment(deployment, env, r.Config, r.image(ctx, env, deployment))
 		return nil
 	}); err != nil {
 		return nil, err
@@ -169,10 +204,11 @@ func rolloutAvailable(deployment *appsv1.Deployment) bool {
 		deployment.Status.AvailableReplicas >= *deployment.Spec.Replicas
 }
 
-func (r *T3EnvironmentReconciler) updateStatus(ctx context.Context, env *t3codev1alpha1.T3Environment, status metav1.ConditionStatus, reason, message string) error {
+func (r *T3EnvironmentReconciler) updateStatus(ctx context.Context, env *t3codev1alpha1.T3Environment, image string, status metav1.ConditionStatus, reason, message string) error {
 	base := env.DeepCopy()
 	env.Status.ObservedGeneration = env.Generation
 	env.Status.URL = environment.URL(env, r.Config)
+	env.Status.Image = image
 	meta.SetStatusCondition(&env.Status.Conditions, metav1.Condition{
 		Type:               conditionReady,
 		Status:             status,

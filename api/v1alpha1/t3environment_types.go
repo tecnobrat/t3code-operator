@@ -15,14 +15,21 @@ const (
 	ChannelNightly Channel = "nightly"
 )
 
+// +kubebuilder:validation:XValidation:rule="!has(self.image) || !has(self.version)",message="set image or version, not both"
 type T3EnvironmentSpec struct {
-	// Channel selects the operator's environment image for the latest stable or the nightly T3 Code release.
+	// Channel selects the stable (latest) or nightly T3 Code environment image.
 	// +kubebuilder:default=latest
 	// +optional
 	Channel Channel `json:"channel,omitempty"`
 
-	// Image overrides the image the channel selects. It must be built from the default image, which provides the t3
-	// and t3code-admin binaries both containers run.
+	// Version pins the environment to one T3 Code release of its channel, such as 0.1.13 or
+	// 0.1.14-nightly.20261201.5564. Empty follows the channel's newest release.
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`
+	// +optional
+	Version string `json:"version,omitempty"`
+
+	// Image replaces the channel's image entirely and is used as given. It must be built from the default image,
+	// which provides the t3 and t3code-admin binaries both containers run.
 	// +optional
 	Image string `json:"image,omitempty"`
 
@@ -71,6 +78,10 @@ type T3EnvironmentStatus struct {
 	// +optional
 	URL string `json:"url,omitempty"`
 
+	// Image is the image the environment runs, pinned by digest when the operator could resolve it.
+	// +optional
+	Image string `json:"image,omitempty"`
+
 	// +listType=map
 	// +listMapKey=type
 	// +optional
@@ -83,6 +94,7 @@ type T3EnvironmentStatus struct {
 // +kubebuilder:printcolumn:name="URL",type=string,JSONPath=`.status.url`
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].status`
 // +kubebuilder:printcolumn:name="Channel",type=string,JSONPath=`.spec.channel`
+// +kubebuilder:printcolumn:name="Version",type=string,JSONPath=`.spec.version`
 // +kubebuilder:printcolumn:name="Suspended",type=boolean,JSONPath=`.spec.suspend`
 // +kubebuilder:validation:XValidation:rule="self.metadata.name.size() <= 52 && self.metadata.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')",message="name must be a DNS label of at most 52 characters"
 type T3Environment struct {

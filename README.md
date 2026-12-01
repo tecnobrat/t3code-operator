@@ -48,15 +48,18 @@ package specs. Set it to an empty string to skip the install.
 
 ## Install
 
-Each [release](https://github.com/tecnobrat/t3code-operator/releases) publishes multi-arch images (amd64 and arm64)
-to GHCR, with build provenance attestations:
+Images are multi-arch (amd64 and arm64) on GHCR, with build provenance attestations. The operator and the T3 Code
+environments are versioned separately:
 
-- `ghcr.io/tecnobrat/t3code-operator/operator`
-- `ghcr.io/tecnobrat/t3code-operator/environment`
-- `ghcr.io/tecnobrat/t3code-operator/environment-nightly`
+- `ghcr.io/tecnobrat/t3code-operator/operator` is published by each
+  [release](https://github.com/tecnobrat/t3code-operator/releases), tagged with the operator version.
+- `ghcr.io/tecnobrat/t3code-operator/environment` (stable) and
+  `ghcr.io/tecnobrat/t3code-operator/environment-nightly` (nightly) are published whenever a new T3 Code release
+  lands, tagged with the T3 Code version (such as `0.1.13` or `0.1.14-nightly.20261201.5564`). `latest` always
+  points to the newest.
 
 Each release also attaches an `install.yaml` with the namespace, CRD, RBAC and operator, pinned to that release's
-images.
+operator image.
 
 The install manifests contain example values (`.t3.example.com`, a Gateway named `gateway` in `gateway-system`, and
 the admin group `t3code-admins`). Override them with a kustomization that uses the release as its base:
@@ -115,6 +118,7 @@ metadata:
 spec:
   owner: alice@example.com # defaults to the name; must match the username in --user-header
   channel: latest # or nightly
+  # version: 0.1.13 # optional: pin a T3 Code release of the channel; omit to follow the newest
   storage:
     size: 50Gi # the default; immutable after creation
   resources:
@@ -130,8 +134,13 @@ example `claude`, `codex login`, `gh auth login`). Credentials persist on the ho
 - `spec.suspend: true` scales the environment to zero and keeps its data.
 - Deleting a `T3Environment` keeps its namespace and volume. Re-creating it with the same name reuses them; delete
   the namespace to discard the data.
-- `spec.channel` follows the newest stable (`latest`) or nightly (`nightly`) T3 Code release that the operator's
-  environment images ship. `spec.image` overrides the image entirely; it must be built from the environment image.
+- `spec.channel` picks stable (`latest`) or nightly (`nightly`) T3 Code. Without `spec.version`, the environment
+  follows the channel's newest release: the operator checks the channel's `latest` tag every
+  `--image-refresh-interval` and restarts the environment onto a new build when the tag moves.
+- `spec.version` pins one T3 Code release of the channel, such as `0.1.13` on `latest` or
+  `0.1.14-nightly.20261201.5564` on `nightly`. Remove it to follow the newest again.
+- `spec.image` replaces the channel's image entirely and is used as given; it must be built from the environment
+  image, and it cannot be combined with `spec.version`.
 
 ## Configuration
 
@@ -149,7 +158,8 @@ Operator flags:
 | `--ingress-cidr` | none | CIDR allowed to reach environment pods, such as a load balancer subnet. Repeatable. If only CIDRs are set, the namespace default is dropped. |
 | `--traefik-forward-auth-url` | off | Create a Traefik forwardAuth Middleware per environment that calls this address, and attach it to `/_admin` |
 | `--route-annotation key=value` | none | Annotation added to every environment HTTPRoute. `{url}` expands to the environment URL. Repeatable. |
-| `--environment-image`, `--environment-nightly-image` | the operator's release | Environment images for the `latest` and `nightly` channels |
+| `--environment-image`, `--environment-nightly-image` | `environment:latest`, `environment-nightly:latest` on GHCR | Environment images for the `latest` and `nightly` channels. `spec.version` replaces their tag. |
+| `--image-refresh-interval` | `5m` | How often the operator looks up the digest behind each environment's image tag and rolls it onto a new build. Registry credentials come from the Docker config at `$DOCKER_CONFIG`; without one, lookups are anonymous. `0` runs tags as they are, so environments only update when their pods restart. |
 | `--image-pull-secret` | none | Pull secret for environment pods |
 | `--web-bind-address` | `:8082` | Web admin address |
 | `--metrics-bind-address`, `--health-probe-bind-address` | `:8080`, `:8081` | Metrics and probe addresses |

@@ -51,7 +51,8 @@ func MutateServiceAccount(sa *corev1.ServiceAccount, env *t3codev1alpha1.T3Envir
 	sa.AutomountServiceAccountToken = ptr.To(false)
 }
 
-func MutateDeployment(d *appsv1.Deployment, env *t3codev1alpha1.T3Environment, cfg Config) {
+// MutateDeployment runs image, the environment's Image as the reconciler resolved it, in both containers.
+func MutateDeployment(d *appsv1.Deployment, env *t3codev1alpha1.T3Environment, cfg Config, image string) {
 	labels := Labels(env)
 	d.Labels = withLabels(d.Labels, labels)
 	if d.CreationTimestamp.IsZero() {
@@ -65,22 +66,34 @@ func MutateDeployment(d *appsv1.Deployment, env *t3codev1alpha1.T3Environment, c
 	d.Spec.Replicas = &replicas
 	d.Spec.Strategy = appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}
 	d.Spec.Template.Labels = withLabels(d.Spec.Template.Labels, labels)
-	d.Spec.Template.Spec = podSpec(env, cfg)
+	d.Spec.Template.Spec = podSpec(env, cfg, image)
 }
 
+// Image is the image an environment runs: spec.image as given, else its channel's image, tagged with spec.version
+// when that pins a release.
 func Image(env *t3codev1alpha1.T3Environment, cfg Config) string {
-	switch {
-	case env.Spec.Image != "":
+	if env.Spec.Image != "" {
 		return env.Spec.Image
-	case env.Spec.Channel == t3codev1alpha1.ChannelNightly:
-		return cfg.NightlyImage
-	default:
-		return cfg.DefaultImage
 	}
+	image := cfg.DefaultImage
+	if env.Spec.Channel == t3codev1alpha1.ChannelNightly {
+		image = cfg.NightlyImage
+	}
+	if env.Spec.Version == "" {
+		return image
+	}
+	return withTag(image, env.Spec.Version)
 }
 
-func podSpec(env *t3codev1alpha1.T3Environment, cfg Config) corev1.PodSpec {
-	image := Image(env, cfg)
+func withTag(image, tag string) string {
+	image, _, _ = strings.Cut(image, "@")
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		image = image[:i]
+	}
+	return image + ":" + tag
+}
+
+func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1.PodSpec {
 	var pullSecrets []corev1.LocalObjectReference
 	if cfg.ImagePullSecret != "" {
 		pullSecrets = []corev1.LocalObjectReference{{Name: cfg.ImagePullSecret}}

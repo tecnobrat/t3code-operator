@@ -26,6 +26,9 @@ spec:
     - jsonPath: .spec.channel
       name: Channel
       type: string
+    - jsonPath: .spec.version
+      name: Version
+      type: string
     - jsonPath: .spec.suspend
       name: Suspended
       type: boolean
@@ -55,16 +58,16 @@ spec:
             properties:
               channel:
                 default: latest
-                description: Channel selects the operator's environment image for
-                  the latest stable or the nightly T3 Code release.
+                description: Channel selects the stable (latest) or nightly T3 Code
+                  environment image.
                 enum:
                 - latest
                 - nightly
                 type: string
               image:
                 description: |-
-                  Image overrides the image the channel selects. It must be built from the default image, which provides the t3
-                  and t3code-admin binaries both containers run.
+                  Image replaces the channel's image entirely and is used as given. It must be built from the default image,
+                  which provides the t3 and t3code-admin binaries both containers run.
                 type: string
               owner:
                 description: Owner is the username, as the auth layer reports it in
@@ -175,7 +178,16 @@ spec:
                 description: Suspend scales the environment to zero while keeping
                   its data.
                 type: boolean
+              version:
+                description: |-
+                  Version pins the environment to one T3 Code release of its channel, such as 0.1.13 or
+                  0.1.14-nightly.20261201.5564. Empty follows the channel's newest release.
+                pattern: ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$
+                type: string
             type: object
+            x-kubernetes-validations:
+            - message: set image or version, not both
+              rule: '!has(self.image) || !has(self.version)'
           status:
             properties:
               conditions:
@@ -237,6 +249,10 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              image:
+                description: Image is the image the environment runs, pinned by digest
+                  when the operator could resolve it.
+                type: string
               observedGeneration:
                 format: int64
                 type: integer

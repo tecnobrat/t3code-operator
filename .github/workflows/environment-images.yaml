@@ -1,0 +1,105 @@
+---
+name: Environment images
+
+# Environment images follow the T3 Code pins in images/environment/Dockerfile, not operator releases: every change
+# that lands on main publishes <image>:<T3 Code version> and moves <image>:latest, which running operators pick up.
+on:
+  push:
+    branches:
+      - "main"
+    paths:
+      - "images/environment/**"
+      - "cmd/admin/**"
+      - "internal/admin/**"
+      - "internal/ui/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/environment-images.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: "Publish (image: ${{ matrix.image }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    # Queued, never cancelled, so :latest always ends on the newest commit's build.
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.image }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: environment
+            channel: latest
+            version-arg: T3CODE_LATEST_VERSION
+          - image: environment-nightly
+            channel: nightly
+            version-arg: T3CODE_NIGHTLY_VERSION
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the pinned T3 Code version
+        id: version
+        env:
+          VERSION_ARG: ${{ matrix.version-arg }}
+        run: |
+          version="$(sed -n "s/^ARG ${VERSION_ARG}=//p" images/environment/Dockerfile)"
+          if [ -z "$version" ]; then
+            echo "images/environment/Dockerfile has no ${VERSION_ARG} pin." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=latest
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./images/environment/Dockerfile
+          build-args: T3CODE_CHANNEL=${{ matrix.channel }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: |
+            type=gha,scope=${{ matrix.image }}
+            type=gha,scope=publish-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=publish-${{ matrix.image }}
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

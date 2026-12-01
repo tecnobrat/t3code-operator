@@ -136,7 +136,7 @@ func TestMutateServiceAccountDisablesTokenMount(t *testing.T) {
 
 func TestMutateDeploymentRunning(t *testing.T) {
 	d := &appsv1.Deployment{}
-	MutateDeployment(d, testEnv(), validConfig())
+	MutateDeployment(d, testEnv(), validConfig(), Image(testEnv(), validConfig()))
 
 	if d.Spec.Replicas == nil || *d.Spec.Replicas != 1 {
 		t.Errorf("replicas = %v, want 1", d.Spec.Replicas)
@@ -211,7 +211,7 @@ func TestMutateDeploymentSuspended(t *testing.T) {
 	env := testEnv()
 	env.Spec.Suspend = true
 	d := &appsv1.Deployment{}
-	MutateDeployment(d, env, validConfig())
+	MutateDeployment(d, env, validConfig(), Image(env, validConfig()))
 	if d.Spec.Replicas == nil || *d.Spec.Replicas != 0 {
 		t.Errorf("replicas = %v, want 0", d.Spec.Replicas)
 	}
@@ -221,31 +221,55 @@ func TestMutateDeploymentImageOverride(t *testing.T) {
 	env := testEnv()
 	env.Spec.Image = "registry.example/custom:dev"
 	d := &appsv1.Deployment{}
-	MutateDeployment(d, env, validConfig())
+	MutateDeployment(d, env, validConfig(), Image(env, validConfig()))
 	if got := d.Spec.Template.Spec.Containers[0].Image; got != "registry.example/custom:dev" {
 		t.Errorf("image = %q", got)
 	}
 }
 
-func TestImageFollowsChannel(t *testing.T) {
+func TestImageFollowsChannelAndVersion(t *testing.T) {
 	for _, tc := range []struct {
-		channel t3codev1alpha1.Channel
-		image   string
-		want    string
+		channel        t3codev1alpha1.Channel
+		version, image string
+		want           string
 	}{
-		{"", "", "registry.example/env:latest"},
-		{t3codev1alpha1.ChannelLatest, "", "registry.example/env:latest"},
-		{t3codev1alpha1.ChannelNightly, "", "registry.example/env-nightly:latest"},
-		{t3codev1alpha1.ChannelNightly, "registry.example/custom:dev", "registry.example/custom:dev"},
+		{"", "", "", "registry.example/env:latest"},
+		{t3codev1alpha1.ChannelLatest, "", "", "registry.example/env:latest"},
+		{t3codev1alpha1.ChannelNightly, "", "", "registry.example/env-nightly:latest"},
+		{t3codev1alpha1.ChannelLatest, "0.1.13", "", "registry.example/env:0.1.13"},
+		{t3codev1alpha1.ChannelNightly, "0.1.14-nightly.20261201.5564", "", "registry.example/env-nightly:0.1.14-nightly.20261201.5564"},
+		{t3codev1alpha1.ChannelNightly, "", "registry.example/custom:dev", "registry.example/custom:dev"},
 	} {
 		env := testEnv()
-		env.Spec.Channel, env.Spec.Image = tc.channel, tc.image
-		d := &appsv1.Deployment{}
-		MutateDeployment(d, env, validConfig())
-		for _, c := range d.Spec.Template.Spec.Containers {
-			if c.Image != tc.want {
-				t.Errorf("channel %q image %q: %s image = %q, want %q", tc.channel, tc.image, c.Name, c.Image, tc.want)
-			}
+		env.Spec.Channel, env.Spec.Version, env.Spec.Image = tc.channel, tc.version, tc.image
+		if got := Image(env, validConfig()); got != tc.want {
+			t.Errorf("channel %q version %q image %q: image = %q, want %q", tc.channel, tc.version, tc.image, got, tc.want)
+		}
+	}
+}
+
+func TestImageVersionReplacesConfiguredTagOrDigest(t *testing.T) {
+	env := testEnv()
+	env.Spec.Version = "0.1.13"
+	for _, configured := range []string{
+		"registry.example:5000/team/env",
+		"registry.example:5000/team/env:latest",
+		"registry.example:5000/team/env:latest@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+	} {
+		cfg := validConfig()
+		cfg.DefaultImage = configured
+		if got := Image(env, cfg); got != "registry.example:5000/team/env:0.1.13" {
+			t.Errorf("%s: image = %q", configured, got)
+		}
+	}
+}
+
+func TestMutateDeploymentRunsGivenImageInBothContainers(t *testing.T) {
+	d := &appsv1.Deployment{}
+	MutateDeployment(d, testEnv(), validConfig(), "registry.example/env:latest@sha256:abc")
+	for _, c := range d.Spec.Template.Spec.Containers {
+		if c.Image != "registry.example/env:latest@sha256:abc" {
+			t.Errorf("%s image = %q", c.Name, c.Image)
 		}
 	}
 }
@@ -254,7 +278,7 @@ func TestMutateDeploymentWithoutPullSecret(t *testing.T) {
 	cfg := validConfig()
 	cfg.ImagePullSecret = ""
 	d := &appsv1.Deployment{}
-	MutateDeployment(d, testEnv(), cfg)
+	MutateDeployment(d, testEnv(), cfg, Image(testEnv(), cfg))
 	if d.Spec.Template.Spec.ImagePullSecrets != nil {
 		t.Errorf("image pull secrets = %v, want nil", d.Spec.Template.Spec.ImagePullSecrets)
 	}
@@ -263,7 +287,7 @@ func TestMutateDeploymentWithoutPullSecret(t *testing.T) {
 func TestMutateDeploymentKeepsExistingSelector(t *testing.T) {
 	d := &appsv1.Deployment{ObjectMeta: existing()}
 	d.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"legacy": "true"}}
-	MutateDeployment(d, testEnv(), validConfig())
+	MutateDeployment(d, testEnv(), validConfig(), Image(testEnv(), validConfig()))
 	if d.Spec.Selector.MatchLabels["legacy"] != "true" || len(d.Spec.Selector.MatchLabels) != 1 {
 		t.Errorf("selector changed: %v", d.Spec.Selector.MatchLabels)
 	}
@@ -271,12 +295,12 @@ func TestMutateDeploymentKeepsExistingSelector(t *testing.T) {
 
 func TestMutateDeploymentUpdatesExisting(t *testing.T) {
 	d := &appsv1.Deployment{ObjectMeta: existing()}
-	MutateDeployment(d, testEnv(), validConfig())
+	MutateDeployment(d, testEnv(), validConfig(), Image(testEnv(), validConfig()))
 
 	env := testEnv()
 	env.Spec.Image = "registry.example/custom:v2"
 	env.Spec.Resources.Requests[corev1.ResourceMemory] = resource.MustParse("4Gi")
-	MutateDeployment(d, env, validConfig())
+	MutateDeployment(d, env, validConfig(), Image(env, validConfig()))
 
 	c := d.Spec.Template.Spec.Containers[0]
 	if c.Image != "registry.example/custom:v2" {
@@ -489,7 +513,7 @@ func envValue(c corev1.Container, name string) string {
 
 func TestMutateDeploymentAdminSidecar(t *testing.T) {
 	d := &appsv1.Deployment{}
-	MutateDeployment(d, testEnv(), validConfig())
+	MutateDeployment(d, testEnv(), validConfig(), Image(testEnv(), validConfig()))
 
 	if got := d.Spec.Template.Spec.Containers[0].Name; got != WorkloadName {
 		t.Errorf("first container = %q, want %q", got, WorkloadName)
@@ -539,7 +563,7 @@ func TestMutateDeploymentAdminOwnerOverride(t *testing.T) {
 	env := testEnv()
 	env.Spec.Owner = "alice.smith"
 	d := &appsv1.Deployment{}
-	MutateDeployment(d, env, validConfig())
+	MutateDeployment(d, env, validConfig(), Image(env, validConfig()))
 	if got := envValue(adminContainer(t, d), "T3CODE_ADMIN_OWNER"); got != "alice.smith" {
 		t.Errorf("owner = %q, want alice.smith", got)
 	}
@@ -549,7 +573,7 @@ func TestMutateDeploymentImageOverrideAppliesToAdmin(t *testing.T) {
 	env := testEnv()
 	env.Spec.Image = "registry.example/custom:dev"
 	d := &appsv1.Deployment{}
-	MutateDeployment(d, env, validConfig())
+	MutateDeployment(d, env, validConfig(), Image(env, validConfig()))
 	if got := adminContainer(t, d).Image; got != "registry.example/custom:dev" {
 		t.Errorf("admin image = %q", got)
 	}

@@ -194,6 +194,7 @@ func TestCreateLabelsEnvironmentAsUIManaged(t *testing.T) {
 		"suspend":       {"on"},
 		"image":         {""},
 		"channel":       {"nightly"},
+		"version":       {"0.1.14-nightly.20261201.5564"},
 		"memoryRequest": {""},
 	})
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/envs/carol" {
@@ -204,7 +205,8 @@ func TestCreateLabelsEnvironmentAsUIManaged(t *testing.T) {
 		t.Errorf("labels = %v, want managed-by %s", env.Labels, ManagedByValue)
 	}
 	spec := env.Spec
-	if spec.Owner != "carol-sso" || !spec.Suspend || spec.Image != "" || spec.Channel != t3codev1alpha1.ChannelNightly {
+	if spec.Owner != "carol-sso" || !spec.Suspend || spec.Image != "" || spec.Channel != t3codev1alpha1.ChannelNightly ||
+		spec.Version != "0.1.14-nightly.20261201.5564" {
 		t.Errorf("spec = %+v", spec)
 	}
 	if spec.Storage.Size.String() != "20Gi" || spec.Storage.StorageClassName == nil || *spec.Storage.StorageClassName != "fast" {
@@ -354,6 +356,19 @@ func TestShowsNotReadyReason(t *testing.T) {
 	}))
 	body := asAdmin(handler(c), http.MethodGet, "/envs/alice", nil).Body.String()
 	for _, want := range []string{`<span class="pill warn">Progressing</span>`, "waiting for the pod"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body missing %q", want)
+		}
+	}
+}
+
+func TestShowsRunningImage(t *testing.T) {
+	c := newClient(t, nil, newEnv("alice", func(e *t3codev1alpha1.T3Environment) {
+		e.Spec.Version = "0.1.13"
+		e.Status.Image = "registry.test/environment:0.1.13@sha256:abc"
+	}))
+	body := asAdmin(handler(c), http.MethodGet, "/envs/alice", nil).Body.String()
+	for _, want := range []string{"<code>registry.test/environment:0.1.13@sha256:abc</code>", `name="version" value="0.1.13"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q", want)
 		}

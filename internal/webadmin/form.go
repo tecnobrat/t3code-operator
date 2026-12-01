@@ -14,6 +14,7 @@ import (
 type envForm struct {
 	Name, Owner, Image        string
 	Channel                   t3codev1alpha1.Channel
+	Version                   string
 	Suspend                   bool
 	StorageSize, StorageClass string
 	CPURequest, MemoryRequest string
@@ -28,6 +29,7 @@ func formFromRequest(r *http.Request) envForm {
 		Owner:           v("owner"),
 		Image:           v("image"),
 		Channel:         t3codev1alpha1.Channel(v("channel")),
+		Version:         v("version"),
 		Suspend:         v("suspend") == "on",
 		StorageSize:     v("storageSize"),
 		StorageClass:    v("storageClass"),
@@ -51,6 +53,7 @@ func formFromEnv(env *t3codev1alpha1.T3Environment) envForm {
 		Owner:           env.Spec.Owner,
 		Image:           env.Spec.Image,
 		Channel:         env.Spec.Channel,
+		Version:         env.Spec.Version,
 		Suspend:         env.Spec.Suspend,
 		CPURequest:      quantity(env.Spec.Resources.Requests, corev1.ResourceCPU),
 		MemoryRequest:   quantity(env.Spec.Resources.Requests, corev1.ResourceMemory),
@@ -87,6 +90,7 @@ func (f envForm) applyUpdate(env *t3codev1alpha1.T3Environment) error {
 	env.Spec.Owner = f.Owner
 	env.Spec.Image = f.Image
 	env.Spec.Channel = f.Channel
+	env.Spec.Version = f.Version
 	env.Spec.Suspend = f.Suspend
 	for _, q := range []struct {
 		list  *corev1.ResourceList

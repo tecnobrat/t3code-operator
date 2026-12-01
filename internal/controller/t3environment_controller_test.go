@@ -147,6 +147,13 @@ func TestRejectsSpecsDerivedObjectsWouldRefuse(t *testing.T) {
 		{"invalid storage class", func(e *t3codev1alpha1.T3Environment) {
 			e.Spec.Storage.StorageClassName = ptr.To("Bad Class")
 		}, "spec.storage.storageClassName"},
+		{"version that is not an image tag", func(e *t3codev1alpha1.T3Environment) {
+			e.Spec.Version = "0.1.13/../latest"
+		}, "spec.version"},
+		{"both image and version", func(e *t3codev1alpha1.T3Environment) {
+			e.Spec.Image = "registry.test/custom:1"
+			e.Spec.Version = "0.1.13"
+		}, "set image or version, not both"},
 	} {
 		env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "bad-spec"}}
 		tc.mutate(env)
@@ -207,6 +214,17 @@ func TestChannelDefaultsToLatestAndSwitchRollsImage(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+func TestVersionPinsTheChannelImage(t *testing.T) {
+	createEnvironment(t, "pinned", func(e *t3codev1alpha1.T3Environment) {
+		e.Spec.Channel = t3codev1alpha1.ChannelNightly
+		e.Spec.Version = "0.1.14-nightly.20261201.5564"
+	})
+	want := "registry.test/environment-nightly:0.1.14-nightly.20261201.5564"
+	if got := waitForDeployment(t, environment.NamespacePrefix+"pinned").Spec.Template.Spec.Containers[0].Image; got != want {
+		t.Errorf("image = %q, want %q", got, want)
+	}
 }
 
 func TestStorageIsImmutable(t *testing.T) {

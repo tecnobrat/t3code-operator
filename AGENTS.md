@@ -26,7 +26,8 @@ the same identity headers except on `GET /healthz`), `cmd/admin` + `internal/adm
 `internal/ui` (stylesheet and template helpers both admin UIs embed), `deploy/` (the generic kustomize install base),
 `examples/` (overlays for optional integrations),
 `images/environment` (the per-user environment image, built once per `spec.channel`: `environment` from the stable
-T3 Code pin, `environment-nightly` with `T3CODE_CHANNEL=nightly` from the nightly pin). The image only pins the
+T3 Code pin, `environment-nightly` with `T3CODE_CHANNEL=nightly` from the nightly pin), `internal/registry` (resolves
+image tags to digests). The image only pins the
 proprietary agent CLIs (`T3CODE_AGENT_PACKAGES`); its entrypoint installs them into the home volume, so the published
 image never redistributes them.
 
@@ -93,13 +94,17 @@ add every new job to its `needs`.
 `.github/workflows/release-please.yaml` runs release-please on every push to `main`. It uses the
 `RELEASE_GITHUB_TOKEN` secret so its events trigger workflows: the release PR it opens runs CI, and the release it
 creates when that PR merges starts `.github/workflows/release.yaml` (`release: published`). That workflow checks the
-tag against `.release-please-manifest.json`, publishes the three images to `ghcr.io/<owner>/t3code-operator/` for amd64 and arm64
-(tagged with the version, `<major>.<minor>` and `latest`, with provenance attestations), and attaches
-`dist/install.yaml` from `mise run release:manifest`. release-please also bumps the image tags in
-`deploy/kustomization.yaml` (the `x-release-please-version` markers), and the operator build embeds the version so
-its default environment images match. Running `release.yaml` by hand with an existing tag publishes that release
-again. Never merge the release PR on someone
-else's behalf; a human merges it.
+tag against `.release-please-manifest.json`, publishes the operator image to `ghcr.io/<owner>/t3code-operator/` for
+amd64 and arm64 (tagged with the version, `<major>.<minor>` and `latest`, with provenance attestations), and attaches
+`dist/install.yaml` from `mise run release:manifest`. release-please also bumps the operator image tag in
+`deploy/kustomization.yaml` (the `x-release-please-version` marker). Running `release.yaml` by hand with an existing
+tag publishes that release again. Never merge the release PR on someone else's behalf; a human merges it.
+
+Environment images are versioned by T3 Code, never by operator releases. Renovate bumps the stable and nightly T3 Code
+pins in `images/environment/Dockerfile`, and `.github/workflows/environment-images.yaml` publishes
+`environment:<T3 Code version>` and `environment-nightly:<T3 Code version>` from `main`, moving each image's `latest`.
+The operator defaults to those `latest` tags, resolves them to digests every `--image-refresh-interval`, and rolls
+environments when a tag moves; `spec.version` pins one T3 Code version instead.
 
 ## Commands
 
