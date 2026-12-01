@@ -38,14 +38,14 @@ RUN set -eux; \
   archive="gh_${GH_VERSION}_linux_${TARGETARCH}.tar.gz"; \
   base="https://github.com/cli/cli/releases/download/v${GH_VERSION}"; \
   cd /tmp; \
-  curl -fsSLO "${base}/${archive}"; \
-  curl -fsSLO "${base}/gh_${GH_VERSION}_checksums.txt"; \
+  curl -fsSLO --retry 5 --retry-all-errors "${base}/${archive}"; \
+  curl -fsSLO --retry 5 --retry-all-errors "${base}/gh_${GH_VERSION}_checksums.txt"; \
   grep " ${archive}\$" "gh_${GH_VERSION}_checksums.txt" | sha256sum -c -; \
   tar -xzf "${archive}" -C /usr/local --strip-components=1 "gh_${GH_VERSION}_linux_${TARGETARCH}/bin/gh"; \
   rm -f "${archive}" "gh_${GH_VERSION}_checksums.txt"; \
   gh --version
 
-RUN curl -fsSL https://mise.run | MISE_VERSION="v${MISE_VERSION}" MISE_INSTALL_PATH=/usr/local/bin/mise sh \
+RUN curl -fsSL --retry 5 --retry-all-errors https://mise.run | MISE_VERSION="v${MISE_VERSION}" MISE_INSTALL_PATH=/usr/local/bin/mise sh \
   && mise --version
 
 # GitHub's published host keys (https://api.github.com/meta), trusted system-wide so git over SSH needs no prompt.
@@ -73,14 +73,14 @@ RUN set -eux; \
   archive="t3-${T3CODE_VERSION}-linux-${arch}.tar.gz"; \
   base="https://github.com/pingdotgg/t3code/releases/download/v${T3CODE_VERSION}"; \
   cd /tmp; \
-  curl -fsSLO "${base}/${archive}"; \
-  curl -fsSLO "${base}/SHA256SUMS"; \
+  curl -fsSLO --retry 5 --retry-all-errors "${base}/${archive}"; \
+  curl -fsSLO --retry 5 --retry-all-errors "${base}/SHA256SUMS"; \
   grep " \*\{0,1\}${archive}\$" SHA256SUMS | sha256sum -c -; \
   mkdir -p /opt/t3; \
   tar -xzf "${archive}" -C /opt/t3 --strip-components=1; \
   ln -s /opt/t3/t3 /usr/local/bin/t3; \
   rm -f "${archive}" SHA256SUMS; \
-  curl -fsSL "https://raw.githubusercontent.com/pingdotgg/t3code/v${T3CODE_VERSION}/LICENSE" -o /opt/t3/LICENSE; \
+  curl -fsSL --retry 5 --retry-all-errors "https://raw.githubusercontent.com/pingdotgg/t3code/v${T3CODE_VERSION}/LICENSE" -o /opt/t3/LICENSE; \
   t3 --version
 
 COPY --from=admin-builder /out/t3code-admin /usr/local/bin/t3code-admin

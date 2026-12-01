@@ -66,6 +66,10 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install_args: "go"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -75,7 +79,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # A rebuild gets a new digest from its build metadata alone, which would restart every environment on the
-      # channel, so pushes skip a channel whose inputs (everything but the other channel's pin) are unchanged.
+      # channel, so pushes skip a channel whose inputs are unchanged: the Dockerfile without the other channel's pin,
+      # the image and admin sources, and only the Go modules the admin binary links.
       - name: Check whether the channel's inputs changed
         id: inputs
         env:
@@ -84,7 +89,8 @@ jobs:
         run: |
           hash="$({
             grep -v "^ARG ${OTHER_VERSION_ARG}=" images/environment/Dockerfile
-            git ls-files -s images/environment cmd/admin internal/admin internal/ui go.mod go.sum
+            git ls-files -s images/environment cmd/admin internal/admin internal/ui
+            mise exec -- go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/admin | sort -u
           } | sha256sum | cut -d' ' -f1)"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
           published="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Image}}' 2>/dev/null |
