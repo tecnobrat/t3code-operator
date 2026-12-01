@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.1](https://github.com/tecnobrat/t3code-operator/compare/v0.1.0...v0.1.1) (2026-12-01)
+
+
+### Features
+
+* **environment:** rely on T3 Code's built-in No project instead of seeding ~/src ([#11](https://github.com/tecnobrat/t3code-operator/issues/11)) ([613cde9](https://github.com/tecnobrat/t3code-operator/commit/613cde9c85259b56e1a18e9260cdfbbf7760d31b))
+* version environment images by T3 Code, not by operator release ([#13](https://github.com/tecnobrat/t3code-operator/issues/13)) ([3235e74](https://github.com/tecnobrat/t3code-operator/commit/3235e740f5319694cb63e4a9659a7fc6c201c67e))
+
+
+### Bug Fixes
+
+* retry environment image downloads and ignore operator-only Go modules ([#17](https://github.com/tecnobrat/t3code-operator/issues/17)) ([612965c](https://github.com/tecnobrat/t3code-operator/commit/612965c283c7337f8fe2d10bb7860776a363b99a))
+* set X-Forwarded-Proto: https on environment routes to T3 Code ([#10](https://github.com/tecnobrat/t3code-operator/issues/10)) ([dd493b9](https://github.com/tecnobrat/t3code-operator/commit/dd493b9c29fe54bb3e0dfbe5d8701df512810c35))
+
 ## 0.1.0 (2026-12-01)
 
 
