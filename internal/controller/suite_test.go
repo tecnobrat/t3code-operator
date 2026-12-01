@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
@@ -19,8 +20,9 @@ import (
 )
 
 var (
-	k8sClient client.Client
-	testCfg   = environment.Config{
+	k8sClient  client.Client
+	restConfig *rest.Config
+	testCfg    = environment.Config{
 		DefaultImage:          "registry.test/environment:latest",
 		NightlyImage:          "registry.test/environment-nightly:latest",
 		HostnameSuffix:        "-t3.test",
@@ -59,6 +61,7 @@ func runSuite(m *testing.M) int {
 		return 1
 	}
 	defer func() { _ = testEnv.Stop() }()
+	restConfig = cfg
 
 	scheme := NewScheme()
 	k8sClient, err = client.New(cfg, client.Options{Scheme: scheme})

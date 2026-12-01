@@ -99,9 +99,15 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 		pullSecrets = []corev1.LocalObjectReference{{Name: cfg.ImagePullSecret}}
 	}
 
+	// Explicit API server defaults keep CreateOrUpdate from seeing a difference, and updating, on every reconcile.
 	return corev1.PodSpec{
-		ServiceAccountName:           WorkloadName,
-		AutomountServiceAccountToken: ptr.To(false),
+		RestartPolicy:                 corev1.RestartPolicyAlways,
+		DNSPolicy:                     corev1.DNSClusterFirst,
+		SchedulerName:                 corev1.DefaultSchedulerName,
+		TerminationGracePeriodSeconds: ptr.To(int64(corev1.DefaultTerminationGracePeriodSeconds)),
+		ServiceAccountName:            WorkloadName,
+		DeprecatedServiceAccount:      WorkloadName,
+		AutomountServiceAccountToken:  ptr.To(false),
 		// Service links would inject T3CODE_PORT=tcp://... for the `t3code` Service, which T3 Code reads as its port.
 		EnableServiceLinks: ptr.To(false),
 		ImagePullSecrets:   pullSecrets,
@@ -116,17 +122,17 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 		},
 		Containers: []corev1.Container{
 			{
-				Name:            WorkloadName,
-				Image:           image,
-				ImagePullPolicy: corev1.PullAlways,
-				Env:             []corev1.EnvVar{{Name: "HOME", Value: HomeDir}},
-				Ports:           []corev1.ContainerPort{{Name: "http", ContainerPort: ServerPort, Protocol: corev1.ProtocolTCP}},
-				ReadinessProbe: &corev1.Probe{
-					ProbeHandler: corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromString("http")}},
-				},
-				Resources:       env.Spec.Resources,
-				SecurityContext: containerSecurityContext(),
-				VolumeMounts:    homeMounts(),
+				Name:                     WorkloadName,
+				Image:                    image,
+				ImagePullPolicy:          corev1.PullAlways,
+				Env:                      []corev1.EnvVar{{Name: "HOME", Value: HomeDir}},
+				Ports:                    []corev1.ContainerPort{{Name: "http", ContainerPort: ServerPort, Protocol: corev1.ProtocolTCP}},
+				ReadinessProbe:           readinessProbe(corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromString("http")}}),
+				TerminationMessagePath:   corev1.TerminationMessagePathDefault,
+				TerminationMessagePolicy: corev1.TerminationMessageReadFile,
+				Resources:                env.Spec.Resources,
+				SecurityContext:          containerSecurityContext(),
+				VolumeMounts:             homeMounts(),
 			},
 			{
 				Name:            AdminContainerName,
@@ -143,14 +149,15 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 					{Name: "T3CODE_ADMIN_USER_HEADER", Value: cfg.UserHeader},
 				},
 				Ports: []corev1.ContainerPort{{Name: "admin", ContainerPort: AdminPort, Protocol: corev1.ProtocolTCP}},
-				ReadinessProbe: &corev1.Probe{
-					ProbeHandler: corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{
-						Path: AdminHealthzPath,
-						Port: intstr.FromString("admin"),
-					}},
-				},
-				SecurityContext: containerSecurityContext(),
-				VolumeMounts:    homeMounts(),
+				ReadinessProbe: readinessProbe(corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{
+					Path:   AdminHealthzPath,
+					Port:   intstr.FromString("admin"),
+					Scheme: corev1.URISchemeHTTP,
+				}}),
+				TerminationMessagePath:   corev1.TerminationMessagePathDefault,
+				TerminationMessagePolicy: corev1.TerminationMessageReadFile,
+				SecurityContext:          containerSecurityContext(),
+				VolumeMounts:             homeMounts(),
 			},
 		},
 		Volumes: []corev1.Volume{{
@@ -159,6 +166,16 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: HomeClaimName},
 			},
 		}},
+	}
+}
+
+func readinessProbe(handler corev1.ProbeHandler) *corev1.Probe {
+	return &corev1.Probe{
+		ProbeHandler:     handler,
+		TimeoutSeconds:   1,
+		PeriodSeconds:    10,
+		SuccessThreshold: 1,
+		FailureThreshold: 3,
 	}
 }
 
@@ -243,9 +260,12 @@ func MutateHTTPRoute(route *gatewayv1.HTTPRoute, env *t3codev1alpha1.T3Environme
 		metav1.SetMetaDataAnnotation(&route.ObjectMeta, key, strings.ReplaceAll(value, "{url}", URL(env, cfg)))
 	}
 	gatewayNamespace := gatewayv1.Namespace(cfg.GatewayNamespace)
+	// Spells out the Gateway API CRD defaults so CreateOrUpdate does not update the route on every reconcile.
 	route.Spec = gatewayv1.HTTPRouteSpec{
 		CommonRouteSpec: gatewayv1.CommonRouteSpec{
 			ParentRefs: []gatewayv1.ParentReference{{
+				Group:     ptr.To(gatewayv1.Group(gatewayv1.GroupName)),
+				Kind:      ptr.To(gatewayv1.Kind("Gateway")),
 				Name:      gatewayv1.ObjectName(cfg.GatewayName),
 				Namespace: &gatewayNamespace,
 			}},
@@ -273,6 +293,12 @@ func MutateHTTPRoute(route *gatewayv1.HTTPRoute, env *t3codev1alpha1.T3Environme
 				BackendRefs: serviceBackend(AdminPort),
 			},
 			{
+				Matches: []gatewayv1.HTTPRouteMatch{{
+					Path: &gatewayv1.HTTPPathMatch{
+						Type:  ptr.To(gatewayv1.PathMatchPathPrefix),
+						Value: ptr.To("/"),
+					},
+				}},
 				Filters:     serverFilters(),
 				BackendRefs: serviceBackend(ServerPort),
 			},
@@ -309,9 +335,12 @@ func serviceBackend(port gatewayv1.PortNumber) []gatewayv1.HTTPBackendRef {
 	return []gatewayv1.HTTPBackendRef{{
 		BackendRef: gatewayv1.BackendRef{
 			BackendObjectReference: gatewayv1.BackendObjectReference{
-				Name: WorkloadName,
-				Port: ptr.To(port),
+				Group: ptr.To(gatewayv1.Group("")),
+				Kind:  ptr.To(gatewayv1.Kind("Service")),
+				Name:  WorkloadName,
+				Port:  ptr.To(port),
 			},
+			Weight: ptr.To(int32(1)),
 		},
 	}}
 }

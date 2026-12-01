@@ -424,7 +424,7 @@ func TestMutateHTTPRoute(t *testing.T) {
 	}
 
 	app := route.Spec.Rules[2]
-	if len(app.Matches) != 0 {
+	if len(app.Matches) != 1 || *app.Matches[0].Path.Type != gatewayv1.PathMatchPathPrefix || *app.Matches[0].Path.Value != "/" {
 		t.Errorf("app rule must match everything: matches=%+v", app.Matches)
 	}
 	assertForwardedProtoHTTPS(t, app.Filters)

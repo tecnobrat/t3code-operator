@@ -23,7 +23,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	t3codev1alpha1 "github.com/tecnobrat/t3code-operator/api/v1alpha1"
@@ -544,4 +546,30 @@ func TestWebAdminCreatesReconciledEnvironment(t *testing.T) {
 		t.Fatalf("create: status = %d body = %s", rec.Code, rec.Body)
 	}
 	waitForDeployment(t, environment.NamespacePrefix+"web-created")
+}
+
+func TestReconcileUnchangedEnvironmentSendsNoUpdates(t *testing.T) {
+	ctx := context.Background()
+	createEnvironment(t, "steady")
+	waitForDeployment(t, "t3code-env-steady")
+	expectReady(t, "steady", metav1.ConditionFalse, "Progressing")
+
+	var updated []string
+	c, err := client.NewWithWatch(restConfig, client.Options{Scheme: k8sClient.Scheme()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counting := interceptor.NewClient(c, interceptor.Funcs{
+		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			updated = append(updated, fmt.Sprintf("%T", obj))
+			return c.Update(ctx, obj, opts...)
+		},
+	})
+	r := &T3EnvironmentReconciler{Client: counting, Scheme: counting.Scheme(), Config: testCfg}
+	if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key("", "steady")}); err != nil {
+		t.Fatal(err)
+	}
+	if len(updated) != 0 {
+		t.Errorf("reconciling an unchanged environment updated %v", updated)
+	}
 }
