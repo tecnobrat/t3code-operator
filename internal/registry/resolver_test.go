@@ -108,3 +108,30 @@ func TestResolveRejectsMalformedImages(t *testing.T) {
 		t.Fatal("resolved a malformed image")
 	}
 }
+
+func TestResolveGivesUpOnAStalledRegistry(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(func() {
+		close(release)
+		srv.Close()
+	})
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := (&Resolver{Timeout: 50 * time.Millisecond}).Resolve(context.Background(), u.Host+"/t3/environment:latest")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("resolved against a registry that never answered")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("lookup did not time out")
+	}
+}

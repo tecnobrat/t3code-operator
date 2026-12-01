@@ -1,8 +1,8 @@
 ---
 name: Environment images
 
-# Environment images follow the T3 Code pins in images/environment/Dockerfile, not operator releases: every change
-# that lands on main publishes <image>:<T3 Code version> and moves <image>:latest, which running operators pick up.
+# Environment images follow the T3 Code pins in images/environment/Dockerfile, not operator releases: a change to a
+# channel's inputs on main publishes <image>:<T3 Code version> and moves <image>:latest, which running operators pick up.
 on:
   push:
     branches:
@@ -23,6 +23,7 @@ permissions:
 jobs:
   publish:
     name: "Publish (image: ${{ matrix.image }})"
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -41,9 +42,11 @@ jobs:
           - image: environment
             channel: latest
             version-arg: T3CODE_LATEST_VERSION
+            other-version-arg: T3CODE_NIGHTLY_VERSION
           - image: environment-nightly
             channel: nightly
             version-arg: T3CODE_NIGHTLY_VERSION
+            other-version-arg: T3CODE_LATEST_VERSION
     env:
       IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
     steps:
@@ -63,7 +66,6 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -72,7 +74,33 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A rebuild gets a new digest from its build metadata alone, which would restart every environment on the
+      # channel, so pushes skip a channel whose inputs (everything but the other channel's pin) are unchanged.
+      - name: Check whether the channel's inputs changed
+        id: inputs
+        env:
+          OTHER_VERSION_ARG: ${{ matrix.other-version-arg }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          hash="$({
+            grep -v "^ARG ${OTHER_VERSION_ARG}=" images/environment/Dockerfile
+            git ls-files -s images/environment cmd/admin internal/admin internal/ui go.mod go.sum
+          } | sha256sum | cut -d' ' -f1)"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          published="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Image}}' 2>/dev/null |
+            jq -r '.["linux/amd64"].config.Labels["com.tecnobrat.t3code.inputs"] // empty' || true)"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$published" = "$hash" ]; then
+            echo "$IMAGE:$VERSION already has these inputs; skipping."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.inputs.outputs.changed == 'true'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
       - name: Compute tags
+        if: steps.inputs.outputs.changed == 'true'
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -80,8 +108,10 @@ jobs:
           tags: |
             type=raw,value=${{ steps.version.outputs.version }}
             type=raw,value=latest
+          labels: com.tecnobrat.t3code.inputs=${{ steps.inputs.outputs.hash }}
 
       - name: Build and push
+        if: steps.inputs.outputs.changed == 'true'
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -98,6 +128,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=publish-${{ matrix.image }}
 
       - name: Attest build provenance
+        if: steps.inputs.outputs.changed == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}

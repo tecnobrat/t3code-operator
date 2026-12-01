@@ -15,7 +15,9 @@ import (
 // Resolver pins an image to its current digest, caching each answer for TTL so every environment on a channel
 // shares one registry request.
 type Resolver struct {
-	TTL     time.Duration
+	TTL time.Duration
+	// Timeout bounds each registry lookup, so a stalled registry cannot hold the reconcile worker; zero means 30s.
+	Timeout time.Duration
 	Options []remote.Option
 
 	mu    sync.Mutex
@@ -45,6 +47,12 @@ func (r *Resolver) Resolve(ctx context.Context, image string) (string, error) {
 		return cached.pinned, nil
 	}
 
+	timeout := r.Timeout
+	if timeout == 0 {
+		timeout = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	opts := append([]remote.Option{remote.WithContext(ctx), remote.WithAuthFromKeychain(authn.DefaultKeychain)}, r.Options...)
 	desc, err := remote.Head(ref, opts...)
 	if err != nil {
