@@ -9,7 +9,6 @@ if [ ! -e "$HOME/.bashrc" ]; then
 eval "$(mise activate bash)"
 EOF
 fi
-mkdir -p "$HOME/src"
 
 # Installs T3CODE_AGENT_PACKAGES (npm specs) into the home volume once per distinct list, so restarts reuse them and
 # a new pin in the image upgrades them. It runs in the background so a slow registry never delays T3 Code, and a
@@ -31,15 +30,4 @@ install_agents() {
 }
 install_agents &
 
-# t3 serve never bootstraps a project from its cwd; without one the sidebar and terminal stay unreachable.
-seeded="$HOME/.t3/.src-project-seeded"
-if [ ! -e "$seeded" ]; then
-  if out=$(t3 project add "$HOME/src" --base-dir "$HOME/.t3" 2>&1) \
-    || printf '%s' "$out" | grep -q ProjectAlreadyExistsError; then
-    touch "$seeded"
-  else
-    printf '%s\nwarning: could not add %s as a T3 project; retrying on next start\n' "$out" "$HOME/src" >&2
-  fi
-fi
-
-exec t3 serve --mode web --host 0.0.0.0 --port 3773 --no-browser --base-dir "$HOME/.t3" "$HOME/src"
+exec t3 serve --mode web --host 0.0.0.0 --port 3773 --no-browser --base-dir "$HOME/.t3"
