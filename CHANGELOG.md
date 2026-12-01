@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/tecnobrat/t3code-operator/compare/v0.1.1...v0.1.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* spell out API server defaults so unchanged environments send no updates ([#19](https://github.com/tecnobrat/t3code-operator/issues/19)) ([a6cd235](https://github.com/tecnobrat/t3code-operator/commit/a6cd235a89cc66052ad9f8c3583937aff2269175))
+
 ## [0.1.1](https://github.com/tecnobrat/t3code-operator/compare/v0.1.0...v0.1.1) (2026-12-01)
 
 
