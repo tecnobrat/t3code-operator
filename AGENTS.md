@@ -64,8 +64,8 @@ mise run check
   every task that runs Go depends on it, and it skips itself while `go.mod` and `go.sum` are unchanged.
 - Task names are verbs (`deps`, `format`, `lint`, `test`, `build`, `scan`, `check`) with one-level `<verb>:<thing>`
   pieces (`lint:tasks`, `lint:modules`, `lint:generated`, `lint:go`, `lint:yaml`, `lint:actions`, `lint:shell`,
-  `lint:kustomize`, `lint:kubernetes`, `scan:deps-config`, `scan:secrets`, `release:manifest`, `release:environment-inputs`) and the
-  `test:coverage` variant. A verb runs all of its pieces; `check` runs `lint`, `test:coverage`, `build` and `scan`.
+  `lint:kustomize`, `lint:kubernetes`, `scan:deps-config`, `scan:secrets`, `release:manifest`,
+  `release:environment-inputs`) and the `test:coverage` variant. A verb runs all of its pieces; `check` runs `lint`, `test:coverage`, `build` and `scan`.
 - `mise.lock` references uv lock sidecars under `.mise/locks/` for uvx-backed tools (yamllint). They are part of
   the lockfile: commit them alongside `mise.lock`, and regenerate both with `mise lock`. CI's
   `mise install --locked` fails without them.
