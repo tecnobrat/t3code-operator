@@ -97,8 +97,8 @@ tag against `.release-please-manifest.json`, publishes the three images to `ghcr
 (tagged with the version, `<major>.<minor>` and `latest`, with provenance attestations), and attaches
 `dist/install.yaml` from `mise run release:manifest`. release-please also bumps the image tags in
 `deploy/kustomization.yaml` (the `x-release-please-version` markers), and the operator build embeds the version so
-its default environment images match. Provenance attestations are skipped while the repository is private; running
-`release.yaml` by hand with an existing tag publishes that release again. Never merge the release PR on someone
+its default environment images match. Running `release.yaml` by hand with an existing tag publishes that release
+again. Never merge the release PR on someone
 else's behalf; a human merges it.
 
 ## Commands
