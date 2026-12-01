@@ -91,9 +91,10 @@ add every new job to its `needs`.
 ### Releases
 
 `.github/workflows/release-please.yaml` runs release-please on every push to `main`. It uses the
-`RELEASE_GITHUB_TOKEN` secret so the release PR it opens triggers CI. Merging that PR creates the tag and release,
-and the same workflow then publishes the three images to `ghcr.io/<owner>/t3code-operator/` for amd64 and arm64
-(tagged with the version, `<major>.<minor>` and `latest`, with provenance attestations) and attaches
+`RELEASE_GITHUB_TOKEN` secret so its events trigger workflows: the release PR it opens runs CI, and the release it
+creates when that PR merges starts `.github/workflows/release.yaml` (`release: published`). That workflow checks the
+tag against `.release-please-manifest.json`, publishes the three images to `ghcr.io/<owner>/t3code-operator/` for amd64 and arm64
+(tagged with the version, `<major>.<minor>` and `latest`, with provenance attestations), and attaches
 `dist/install.yaml` from `mise run release:manifest`. release-please also bumps the image tags in
 `deploy/kustomization.yaml` (the `x-release-please-version` markers), and the operator build embeds the version so
 its default environment images match. Never merge the release PR on someone else's behalf; a human merges it.
