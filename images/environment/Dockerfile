@@ -45,7 +45,9 @@ RUN set -eux; \
   rm -f "${archive}" "gh_${GH_VERSION}_checksums.txt"; \
   gh --version
 
-RUN curl -fsSL --retry 5 --retry-all-errors https://mise.run | MISE_VERSION="v${MISE_VERSION}" MISE_INSTALL_PATH=/usr/local/bin/mise sh \
+RUN curl -fsSL --retry 5 --retry-all-errors -o /tmp/mise-install.sh https://mise.run \
+  && MISE_VERSION="v${MISE_VERSION}" MISE_INSTALL_PATH=/usr/local/bin/mise sh /tmp/mise-install.sh \
+  && rm /tmp/mise-install.sh \
   && mise --version
 
 # GitHub's published host keys (https://api.github.com/meta), trusted system-wide so git over SSH needs no prompt.

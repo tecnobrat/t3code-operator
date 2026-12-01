@@ -90,7 +90,7 @@ jobs:
           hash="$({
             grep -v "^ARG ${OTHER_VERSION_ARG}=" images/environment/Dockerfile
             git ls-files -s images/environment cmd/admin internal/admin internal/ui
-            mise exec -- go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/admin | sort -u
+            "$(mise which go)" list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/admin | sort -u
           } | sha256sum | cut -d' ' -f1)"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
           published="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Image}}' 2>/dev/null |
