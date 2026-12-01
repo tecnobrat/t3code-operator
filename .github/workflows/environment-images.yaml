@@ -41,12 +41,8 @@ jobs:
         include:
           - image: environment
             channel: latest
-            version-arg: T3CODE_LATEST_VERSION
-            other-version-arg: T3CODE_NIGHTLY_VERSION
           - image: environment-nightly
             channel: nightly
-            version-arg: T3CODE_NIGHTLY_VERSION
-            other-version-arg: T3CODE_LATEST_VERSION
     env:
       IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
     steps:
@@ -54,21 +50,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read the pinned T3 Code version
-        id: version
-        env:
-          VERSION_ARG: ${{ matrix.version-arg }}
-        run: |
-          version="$(sed -n "s/^ARG ${VERSION_ARG}=//p" images/environment/Dockerfile)"
-          if [ -z "$version" ]; then
-            echo "images/environment/Dockerfile has no ${VERSION_ARG} pin." >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
+          cache: true
           install_args: "go"
+
+      - name: Read the channel's T3 Code version and build inputs
+        id: inputs
+        env:
+          CHANNEL: ${{ matrix.channel }}
+        run: mise run --skip-tools release:environment-inputs "$CHANNEL" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -79,45 +70,38 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # A rebuild gets a new digest from its build metadata alone, which would restart every environment on the
-      # channel, so pushes skip a channel whose inputs are unchanged: the Dockerfile without the other channel's pin,
-      # the image and admin sources, and only the Go modules the admin binary links.
+      # channel, so pushes skip a channel whose published image already carries the same input hash.
       - name: Check whether the channel's inputs changed
-        id: inputs
+        id: changed
         env:
-          OTHER_VERSION_ARG: ${{ matrix.other-version-arg }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.inputs.outputs.version }}
+          HASH: ${{ steps.inputs.outputs.hash }}
         run: |
-          hash="$({
-            grep -v "^ARG ${OTHER_VERSION_ARG}=" images/environment/Dockerfile
-            git ls-files -s images/environment cmd/admin internal/admin internal/ui
-            "$(mise which go)" list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/admin | sort -u
-          } | sha256sum | cut -d' ' -f1)"
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
           published="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Image}}' 2>/dev/null |
             jq -r '.["linux/amd64"].config.Labels["com.tecnobrat.t3code.inputs"] // empty' || true)"
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$published" = "$hash" ]; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$published" = "$HASH" ]; then
             echo "$IMAGE:$VERSION already has these inputs; skipping."
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - if: steps.inputs.outputs.changed == 'true'
+      - if: steps.changed.outputs.changed == 'true'
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Compute tags
-        if: steps.inputs.outputs.changed == 'true'
+        if: steps.changed.outputs.changed == 'true'
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=${{ steps.inputs.outputs.version }}
             type=raw,value=latest
           labels: com.tecnobrat.t3code.inputs=${{ steps.inputs.outputs.hash }}
 
       - name: Build and push
-        if: steps.inputs.outputs.changed == 'true'
+        if: steps.changed.outputs.changed == 'true'
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -134,7 +118,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=publish-${{ matrix.image }}
 
       - name: Attest build provenance
-        if: steps.inputs.outputs.changed == 'true'
+        if: steps.changed.outputs.changed == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}

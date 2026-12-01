@@ -132,3 +132,30 @@ run = [
 [check]
 description = "Run exactly what CI runs: every linter, coverage tests, the build, and security scans"
 depends = ["lint", "test:coverage", "build", "scan"]
+
+["release:environment-inputs"]
+description = "Print a channel's pinned T3 Code version and the hash of everything its environment image is built from"
+usage = 'arg "<channel>" help="latest or nightly"'
+depends = ["deps"]
+shell = "bash -c"
+run = '''
+set -euo pipefail
+case "$usage_channel" in
+  latest) pin=T3CODE_LATEST_VERSION other=T3CODE_NIGHTLY_VERSION ;;
+  nightly) pin=T3CODE_NIGHTLY_VERSION other=T3CODE_LATEST_VERSION ;;
+  *) echo "channel must be latest or nightly, got $usage_channel" >&2; exit 1 ;;
+esac
+version="$(sed -n "s/^ARG ${pin}=//p" images/environment/Dockerfile)"
+if [ -z "$version" ]; then
+  echo "images/environment/Dockerfile has no ${pin} pin" >&2
+  exit 1
+fi
+{% raw %}modules="$(go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/admin | sort -u)"{% endraw %}
+hash="$({
+  grep -v "^ARG ${other}=" images/environment/Dockerfile
+  git ls-files -s images/environment cmd/admin internal/admin internal/ui
+  echo "$modules"
+} | sha256sum | cut -d' ' -f1)"
+echo "version=$version"
+echo "hash=$hash"
+'''
