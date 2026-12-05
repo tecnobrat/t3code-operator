@@ -13,8 +13,6 @@
     "mergeConfidence:all-badges",
   ],
   labels: ["renovate"],
-  prConcurrentLimit: 25,
-  prHourlyLimit: 0,
   osvVulnerabilityAlerts: true,
   dependencyDashboard: {
     title: "Renovate Dependency Dashboard",
