@@ -13,7 +13,6 @@
     "mergeConfidence:all-badges",
   ],
   labels: ["renovate"],
-  schedule: ["* */6 * * *"],
   prConcurrentLimit: 25,
   prHourlyLimit: 0,
   osvVulnerabilityAlerts: true,
