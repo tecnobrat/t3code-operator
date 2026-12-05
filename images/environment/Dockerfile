@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
 
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.336
+ARG CLAUDE_CODE_VERSION=2.1.337
 # renovate: datasource=npm depName=@openai/codex
 ARG CODEX_VERSION=0.174.0
 # Agent CLIs are proprietary, so the image only pins them; the entrypoint installs them into the home volume.
