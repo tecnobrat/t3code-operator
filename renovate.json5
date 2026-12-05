@@ -135,11 +135,6 @@
       groupSlug: "all-minor-patch",
       automerge: true,
     },
-    {
-      description: ["Open the all-minor-patch PR first; this rule must follow every rule that regroups updates"],
-      matchJsonata: ["groupSlug = 'all-minor-patch'"],
-      prPriority: 100,
-    },
   ],
   customManagers: [
     {
