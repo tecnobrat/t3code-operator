@@ -84,12 +84,6 @@
       minimumReleaseAge: "58 days",
     },
     {
-      description: ["Limit all-minor-patch PRs"],
-      matchJsonata: ["groupSlug = 'all-minor-patch'"],
-      prHourlyLimit: 1,
-      prPriority: 100,
-    },
-    {
       description: ["Let mise own its generated dependency locks"],
       matchFileNames: ["**/.mise/locks/**"],
       enabled: false,
@@ -140,6 +134,11 @@
       groupName: "all non-major dependencies",
       groupSlug: "all-minor-patch",
       automerge: true,
+    },
+    {
+      description: ["Open the all-minor-patch PR first; this rule must follow every rule that regroups updates"],
+      matchJsonata: ["groupSlug = 'all-minor-patch'"],
+      prPriority: 100,
     },
   ],
   customManagers: [
