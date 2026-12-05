@@ -112,10 +112,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: |
-            type=gha,scope=${{ matrix.image }}
-            type=gha,scope=publish-${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=publish-${{ matrix.image }}
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max
 
       - name: Attest build provenance
         if: steps.changed.outputs.changed == 'true'
