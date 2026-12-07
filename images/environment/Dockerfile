@@ -24,7 +24,7 @@ ARG CODEX_VERSION=0.174.0
 # Agent CLIs are proprietary, so the image only pins them; the entrypoint installs them into the home volume.
 ENV T3CODE_AGENT_PACKAGES="@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION}"
 # renovate: datasource=github-releases depName=jdx/mise
-ARG MISE_VERSION=2026.12.4
+ARG MISE_VERSION=2026.12.5
 # renovate: datasource=github-releases depName=cli/cli
 ARG GH_VERSION=2.106.1
 
