@@ -57,7 +57,7 @@ COPY --chmod=0755 images/environment/entrypoint.sh /usr/local/bin/t3code-entrypo
 # Each channel pins its own release in its own stage, so bumping one leaves the other image's layers untouched.
 FROM base AS channel-latest
 # renovate: datasource=github-releases depName=pingdotgg/t3code
-ARG T3CODE_LATEST_VERSION=0.1.14
+ARG T3CODE_LATEST_VERSION=0.1.15
 ENV T3CODE_VERSION=${T3CODE_LATEST_VERSION}
 
 FROM base AS channel-nightly
