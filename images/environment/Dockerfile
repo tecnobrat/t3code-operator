@@ -1,6 +1,6 @@
 ARG T3CODE_CHANNEL=latest
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS admin-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS admin-builder
 
 WORKDIR /src
 
@@ -20,7 +20,7 @@ FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
 ARG CLAUDE_CODE_VERSION=2.1.337
 # renovate: datasource=npm depName=@openai/codex
-ARG CODEX_VERSION=0.174.0
+ARG CODEX_VERSION=0.175.0
 # Agent CLIs are proprietary, so the image only pins them; the entrypoint installs them into the home volume.
 ENV T3CODE_AGENT_PACKAGES="@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION}"
 # renovate: datasource=github-releases depName=jdx/mise
