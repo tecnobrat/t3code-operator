@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3](https://github.com/tecnobrat/t3code-operator/compare/v0.1.2...v0.1.3) (2026-12-11)
+
+
+### Features
+
+* leave agent install and sign-in to T3 Code's provider settings ([#64](https://github.com/tecnobrat/t3code-operator/issues/64)) ([7a3ae3a](https://github.com/tecnobrat/t3code-operator/commit/7a3ae3a10879c5b5ef64bce1c5145aa22a25e908))
+* name environments in T3 Code by route hostname or spec.displayName ([#67](https://github.com/tecnobrat/t3code-operator/issues/67)) ([f4f2d33](https://github.com/tecnobrat/t3code-operator/commit/f4f2d332efaceeeb3d61eba20a0512a6caaa97e7))
+
 ## [0.1.2](https://github.com/tecnobrat/t3code-operator/compare/v0.1.1...v0.1.2) (2026-12-01)
 
 
