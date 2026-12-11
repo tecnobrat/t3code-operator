@@ -32,8 +32,7 @@
 .copy { display: flex; gap: .5rem; }
 .copy input { font-family: var(--mono); font-size: .82rem; }
 
-.pair-layout { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 34rem); justify-content: center; gap: 3rem 4rem; align-items: start; }
-.pairing { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; text-align: center; }
+.pairing { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; max-width: 26rem; margin: 0 auto; text-align: center; }
 .pairing h1 { font-size: 1.6rem; letter-spacing: -.015em; }
 .qr { overflow: hidden; padding: .25rem; background: #fff; border-radius: 18px; box-shadow: 0 0 0 1px var(--line), 0 18px 48px rgb(0 0 0 / .35); }
 .qr img { display: block; width: min(16rem, 64vw); height: auto; image-rendering: pixelated; }
@@ -42,18 +41,8 @@
 .welcome { display: flex; flex-direction: column; gap: 1.25rem; max-width: 32rem; margin: 2rem auto 0; }
 .welcome h1 { font-size: 1.6rem; letter-spacing: -.015em; }
 
-.steps { display: flex; flex-direction: column; gap: 1.25rem; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-.steps > li { display: grid; grid-template-columns: 1.9rem 1fr; gap: .25rem .9rem; counter-increment: step; }
-.steps > li::before { content: counter(step); display: grid; place-items: center; width: 1.9rem; height: 1.9rem; grid-row: span 3; color: var(--accent); border: 1px solid var(--line); border-radius: 50%; font-weight: 600; font-size: .9rem; }
-.steps strong { font-weight: 600; }
-.steps p { color: var(--muted); font-size: .9rem; }
-.steps .commands { display: flex; flex-direction: column; gap: .5rem; margin-top: .35rem; }
-.terminal-button { display: inline-flex; align-items: center; gap: .35rem; padding: .05rem .45rem; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; font-size: .85rem; vertical-align: .05em; }
-.terminal-button svg { width: 1rem; height: 1rem; }
-kbd { padding: .05rem .4rem; font-family: var(--mono); font-size: .8rem; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; }
-
 @media (max-width: 56rem) {
-  .admin, .pair-layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .admin { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .sidenav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin: 0 -1.25rem; padding: 0 1.25rem .5rem; border-bottom: 1px solid var(--line); }
   .sidenav p { display: none; }
 }
@@ -75,26 +64,6 @@ kbd { padding: .05rem .4rem; font-family: var(--mono); font-size: .8rem; color: 
 </div></header>
 <main>
 {{end}}
-{{define "getting-started"}}
-<ol class="steps">
-<li>
-<strong>Open T3 Code</strong>
-<p>Use the pairing link on the device you want to work from. It signs that browser in to T3 Code.</p>
-</li>
-<li>
-<strong>Open a terminal</strong>
-<p>Click <span class="terminal-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15h18"/></svg>Toggle terminal drawer</span> in the T3 Code header, or press <kbd data-mod>Ctrl</kbd>+<kbd>J</kbd>, to open the terminal in the bottom pane.</p>
-</li>
-<li>
-<strong>Sign in to your agents</strong>
-<p>Run each command in that terminal and follow its prompts.</p>
-<div class="commands">
-<div class="copy"><input readonly value="claude auth login" aria-label="Claude Code sign-in command" onfocus="this.select()"><button type="button" data-copy>Copy</button></div>
-<div class="copy"><input readonly value="codex login --device-auth" aria-label="Codex sign-in command" onfocus="this.select()"><button type="button" data-copy>Copy</button></div>
-</div>
-</li>
-</ol>
-{{end}}
 {{define "foot"}}</main>
 <script>
 document.addEventListener("click", (e) => {
@@ -106,7 +75,6 @@ document.addEventListener("click", (e) => {
     setTimeout(() => { button.textContent = button.dataset.label; }, 1500);
   });
 });
-if (/Mac|iPhone|iPad/.test(navigator.userAgent)) document.querySelectorAll("[data-mod]").forEach((k) => { k.textContent = "⌘"; });
 </script>
 </body>
 </html>

@@ -17,12 +17,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS base
 
-# renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.341
-# renovate: datasource=npm depName=@openai/codex
-ARG CODEX_VERSION=0.175.0
-# Agent CLIs are proprietary, so the image only pins them; the entrypoint installs them into the home volume.
-ENV T3CODE_AGENT_PACKAGES="@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION}"
 # renovate: datasource=github-releases depName=jdx/mise
 ARG MISE_VERSION=2026.12.6
 # renovate: datasource=github-releases depName=cli/cli
@@ -88,7 +82,7 @@ RUN set -eux; \
 COPY --from=admin-builder /out/t3code-admin /usr/local/bin/t3code-admin
 
 ENV HOME=/home/node \
-  PATH=/home/node/.local/bin:/home/node/.local/share/t3code/agents/bin:/home/node/.local/share/mise/shims:$PATH
+  PATH=/home/node/.local/bin:/home/node/.local/share/mise/shims:$PATH
 
 USER node
 WORKDIR /home/node

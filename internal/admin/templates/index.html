@@ -4,7 +4,6 @@
 <nav class="sidenav" aria-label="Settings">
 <p>T3 Code</p>
 <a href="#devices">Paired devices</a>
-<a href="#start">Getting started</a>
 <p>Git</p>
 {{if .GitError}}<a href="#git">Git settings</a>{{else}}<a href="#git-identity">Git identity</a>
 <a href="#github-access">GitHub access</a>
@@ -45,13 +44,6 @@
 </div>
 {{end}}
 </div>
-</section>
-<section class="setting" id="start">
-<header>
-<h2>Getting started</h2>
-<p>From a paired device, sign in to the coding agents once. Their credentials live in your home volume.</p>
-</header>
-{{template "getting-started"}}
 </section>
 {{if .GitError}}
 <section class="setting" id="git">

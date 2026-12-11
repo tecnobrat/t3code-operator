@@ -1,7 +1,7 @@
 {{template "head" .}}
 <div class="welcome">
 <h1>Welcome to T3 Code, {{.Owner}}</h1>
-<p class="muted">No devices are paired yet. Name the device you will use T3 Code from, and you will get a single-use pairing link and the steps to sign in to Claude Code and Codex.</p>
+<p class="muted">No devices are paired yet. Name the device you will use T3 Code from to get a single-use pairing link.</p>
 <form class="stack" method="post" action="{{.BasePath}}/pair">
 <label class="field">Device name <input id="device-label" name="label" maxlength="64" placeholder="Work laptop" autocomplete="off" autofocus></label>
 <div class="actions"><button class="primary" type="submit">Create pairing link</button></div>

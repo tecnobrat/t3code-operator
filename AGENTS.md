@@ -27,9 +27,8 @@ the same identity headers except on `GET /healthz`), `cmd/admin` + `internal/adm
 `examples/` (overlays for optional integrations),
 `images/environment` (the per-user environment image, built once per `spec.channel`: `environment` from the stable
 T3 Code pin, `environment-nightly` with `T3CODE_CHANNEL=nightly` from the nightly pin), `internal/registry` (resolves
-image tags to digests). The image only pins the
-proprietary agent CLIs (`T3CODE_AGENT_PACKAGES`); its entrypoint installs them into the home volume, so the published
-image never redistributes them.
+image tags to digests). The image bundles no agent CLIs; users install and sign in to them from T3 Code's provider
+settings.
 
 The web admin edits only T3Environments labelled `app.kubernetes.io/managed-by: t3code-admin` (it stamps that label on
 the ones it creates); everything else, such as GitOps-managed environments, is read-only there.
