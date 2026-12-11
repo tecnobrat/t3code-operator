@@ -45,6 +45,13 @@ func Owner(env *t3codev1alpha1.T3Environment) string {
 	return env.Name
 }
 
+func DisplayName(env *t3codev1alpha1.T3Environment, cfg Config) string {
+	if env.Spec.DisplayName != "" {
+		return env.Spec.DisplayName
+	}
+	return Hostname(env, cfg)
+}
+
 func Labels(env *t3codev1alpha1.T3Environment) map[string]string {
 	return map[string]string{
 		NameLabel:        WorkloadName,

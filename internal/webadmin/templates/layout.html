@@ -63,6 +63,7 @@ dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 </header>
 <div class="fields">
 <label class="field">Owner <input name="owner" value="{{.Form.Owner}}" placeholder="{{or .Form.Name "defaults to the name"}}"><small>Username from your auth provider; defaults to the environment name.</small></label>
+<label class="field">Display name <input name="displayName" value="{{.Form.DisplayName}}" maxlength="64" placeholder="route hostname"><small>What T3 Code calls this environment; defaults to its hostname.</small></label>
 <label class="field">Channel <select name="channel">
 <option value="latest"{{if ne .Form.Channel "nightly"}} selected{{end}}>Latest</option>
 <option value="nightly"{{if eq .Form.Channel "nightly"}} selected{{end}}>Nightly</option>

@@ -113,6 +113,7 @@ metadata:
   name: alice
 spec:
   owner: alice@example.com # defaults to the name; must match the username in --user-header
+  # displayName: Alice's box # optional: the name T3 Code shows; defaults to the route hostname
   channel: latest # or nightly
   # version: 0.1.13 # optional: pin a T3 Code release of the channel; omit to follow the newest
   storage:

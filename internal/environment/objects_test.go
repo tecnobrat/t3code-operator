@@ -152,6 +152,9 @@ func TestMutateDeploymentRunning(t *testing.T) {
 	}
 
 	pod := d.Spec.Template.Spec
+	if pod.Hostname != "alice" {
+		t.Errorf("hostname = %q, want alice", pod.Hostname)
+	}
 	if pod.ServiceAccountName != WorkloadName || pod.AutomountServiceAccountToken == nil || *pod.AutomountServiceAccountToken {
 		t.Errorf("service account settings wrong: %q %v", pod.ServiceAccountName, pod.AutomountServiceAccountToken)
 	}
@@ -190,8 +193,13 @@ func TestMutateDeploymentRunning(t *testing.T) {
 	if len(c.VolumeMounts) != 1 || c.VolumeMounts[0].MountPath != HomeDir {
 		t.Errorf("volume mounts = %+v", c.VolumeMounts)
 	}
-	if len(c.Env) != 1 || c.Env[0].Name != "HOME" || c.Env[0].Value != HomeDir {
-		t.Errorf("env = %+v", c.Env)
+	wantEnv := []corev1.EnvVar{
+		{Name: "HOME", Value: HomeDir},
+		{Name: "T3CODE_ENVIRONMENT_LABEL", Value: "alice-t3.example.dev"},
+		{Name: "T3CODE_ENVIRONMENT_MACHINE_KIND", Value: "cloud"},
+	}
+	if !reflect.DeepEqual(c.Env, wantEnv) {
+		t.Errorf("env = %+v, want %+v", c.Env, wantEnv)
 	}
 	if c.ReadinessProbe == nil || c.ReadinessProbe.TCPSocket == nil || c.ReadinessProbe.TCPSocket.Port != intstr.FromString("http") {
 		t.Errorf("readiness probe = %+v", c.ReadinessProbe)
@@ -204,6 +212,19 @@ func TestMutateDeploymentRunning(t *testing.T) {
 	}
 	if caps := c.SecurityContext.Capabilities; caps == nil || len(caps.Drop) != 1 || caps.Drop[0] != "ALL" {
 		t.Errorf("capabilities = %+v, want drop [ALL]", caps)
+	}
+}
+
+func TestDisplayNameOverridesLabel(t *testing.T) {
+	env, cfg := testEnv(), validConfig()
+	if got := DisplayName(env, cfg); got != "alice-t3.example.dev" {
+		t.Errorf("default DisplayName = %q", got)
+	}
+	env.Spec.DisplayName = "Alice's box"
+	d := &appsv1.Deployment{}
+	MutateDeployment(d, env, cfg, Image(env, cfg))
+	if got := d.Spec.Template.Spec.Containers[0].Env[1]; got.Name != "T3CODE_ENVIRONMENT_LABEL" || got.Value != "Alice's box" {
+		t.Errorf("label env = %+v", got)
 	}
 }
 

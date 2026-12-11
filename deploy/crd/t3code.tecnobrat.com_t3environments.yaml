@@ -64,6 +64,12 @@ spec:
                 - latest
                 - nightly
                 type: string
+              displayName:
+                description: |-
+                  DisplayName is the name T3 Code shows for this environment. Defaults to the environment's route hostname. A
+                  name the user sets in T3 Code's own settings takes precedence.
+                maxLength: 64
+                type: string
               image:
                 description: |-
                   Image replaces the channel's image entirely and is used as given. It must be built from the default image,

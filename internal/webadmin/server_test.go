@@ -187,6 +187,7 @@ func TestCreateLabelsEnvironmentAsUIManaged(t *testing.T) {
 	rec := asAdmin(handler(c), http.MethodPost, "/new", url.Values{
 		"name":          {"carol"},
 		"owner":         {"carol-sso"},
+		"displayName":   {"Carol's box"},
 		"storageSize":   {"20Gi"},
 		"storageClass":  {"fast"},
 		"cpuRequest":    {"500m"},
@@ -205,7 +206,7 @@ func TestCreateLabelsEnvironmentAsUIManaged(t *testing.T) {
 		t.Errorf("labels = %v, want managed-by %s", env.Labels, ManagedByValue)
 	}
 	spec := env.Spec
-	if spec.Owner != "carol-sso" || !spec.Suspend || spec.Image != "" || spec.Channel != t3codev1alpha1.ChannelNightly ||
+	if spec.Owner != "carol-sso" || spec.DisplayName != "Carol's box" || !spec.Suspend || spec.Image != "" || spec.Channel != t3codev1alpha1.ChannelNightly ||
 		spec.Version != "0.1.14-nightly.20261201.5564" {
 		t.Errorf("spec = %+v", spec)
 	}

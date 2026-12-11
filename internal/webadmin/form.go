@@ -13,6 +13,7 @@ import (
 
 type envForm struct {
 	Name, Owner, Image        string
+	DisplayName               string
 	Channel                   t3codev1alpha1.Channel
 	Version                   string
 	Suspend                   bool
@@ -27,6 +28,7 @@ func formFromRequest(r *http.Request) envForm {
 	return envForm{
 		Name:            v("name"),
 		Owner:           v("owner"),
+		DisplayName:     v("displayName"),
 		Image:           v("image"),
 		Channel:         t3codev1alpha1.Channel(v("channel")),
 		Version:         v("version"),
@@ -51,6 +53,7 @@ func formFromEnv(env *t3codev1alpha1.T3Environment) envForm {
 	f := envForm{
 		Name:            env.Name,
 		Owner:           env.Spec.Owner,
+		DisplayName:     env.Spec.DisplayName,
 		Image:           env.Spec.Image,
 		Channel:         env.Spec.Channel,
 		Version:         env.Spec.Version,
@@ -88,6 +91,7 @@ func (f envForm) applyCreate(env *t3codev1alpha1.T3Environment) error {
 // memory are left as they are.
 func (f envForm) applyUpdate(env *t3codev1alpha1.T3Environment) error {
 	env.Spec.Owner = f.Owner
+	env.Spec.DisplayName = f.DisplayName
 	env.Spec.Image = f.Image
 	env.Spec.Channel = f.Channel
 	env.Spec.Version = f.Version
