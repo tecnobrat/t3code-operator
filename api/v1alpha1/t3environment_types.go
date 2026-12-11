@@ -37,6 +37,12 @@ type T3EnvironmentSpec struct {
 	// +optional
 	Owner string `json:"owner,omitempty"`
 
+	// DisplayName is the name T3 Code shows for this environment. Defaults to the environment's route hostname. A
+	// name the user sets in T3 Code's own settings takes precedence.
+	// +kubebuilder:validation:MaxLength=64
+	// +optional
+	DisplayName string `json:"displayName,omitempty"`
+
 	// Suspend scales the environment to zero while keeping its data.
 	// +optional
 	Suspend bool `json:"suspend,omitempty"`

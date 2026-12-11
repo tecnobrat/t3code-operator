@@ -101,6 +101,7 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 
 	// Explicit API server defaults keep CreateOrUpdate from seeing a difference, and updating, on every reconcile.
 	return corev1.PodSpec{
+		Hostname:                      env.Name,
 		RestartPolicy:                 corev1.RestartPolicyAlways,
 		DNSPolicy:                     corev1.DNSClusterFirst,
 		SchedulerName:                 corev1.DefaultSchedulerName,
@@ -122,10 +123,15 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 		},
 		Containers: []corev1.Container{
 			{
-				Name:                     WorkloadName,
-				Image:                    image,
-				ImagePullPolicy:          corev1.PullAlways,
-				Env:                      []corev1.EnvVar{{Name: "HOME", Value: HomeDir}},
+				Name:            WorkloadName,
+				Image:           image,
+				ImagePullPolicy: corev1.PullAlways,
+				Env: []corev1.EnvVar{
+					{Name: "HOME", Value: HomeDir},
+					{Name: "T3CODE_ENVIRONMENT_LABEL", Value: DisplayName(env, cfg)},
+					// Without it T3 Code guesses from the node's DMI data, so the icon would vary by node.
+					{Name: "T3CODE_ENVIRONMENT_MACHINE_KIND", Value: "cloud"},
+				},
 				Ports:                    []corev1.ContainerPort{{Name: "http", ContainerPort: ServerPort, Protocol: corev1.ProtocolTCP}},
 				ReadinessProbe:           readinessProbe(corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromString("http")}}),
 				TerminationMessagePath:   corev1.TerminationMessagePathDefault,
