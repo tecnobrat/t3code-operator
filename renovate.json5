@@ -126,15 +126,6 @@
       groupName: "t3code nightly",
       automerge: true,
     },
-    {
-      description: ["Codex ships breaking changes only in majors, so treat its pre-1.0 minors like stable non-major updates"],
-      matchDatasources: ["npm"],
-      matchPackageNames: ["@openai/codex"],
-      matchUpdateTypes: ["minor"],
-      groupName: "all non-major dependencies",
-      groupSlug: "all-minor-patch",
-      automerge: true,
-    },
   ],
   customManagers: [
     {

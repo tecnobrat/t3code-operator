@@ -1,5 +1,4 @@
 {{template "head" .}}
-<div class="pair-layout">
 <div class="pairing">
 <h1>Pair a device</h1>
 <p class="muted">Scan the code or open the link on the device you want to pair. It works once and expires at {{timestamp .Pairing.ExpiresAt}}.</p>
@@ -9,10 +8,5 @@
 <button type="button" data-copy>Copy</button>
 </div>
 <a href="{{.BasePath}}/">Back to admin</a>
-</div>
-<section class="stack">
-<h2>Getting started</h2>
-{{template "getting-started"}}
-</section>
 </div>
 {{template "foot"}}

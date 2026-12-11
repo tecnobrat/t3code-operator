@@ -214,16 +214,6 @@ func TestIndexSkipsOnboarding(t *testing.T) {
 	}
 }
 
-func TestPairShowsGettingStarted(t *testing.T) {
-	t3 := &fakeT3{pairing: Pairing{PairURL: "https://alice-t3.example.dev/pair#token=ABC123"}}
-	body := do(newTestServer(t3), http.MethodPost, "/_admin/pair", "alice").Body.String()
-	for _, want := range []string{"Toggle terminal drawer", "<kbd>J</kbd>", `value="claude auth login"`, `value="codex login --device-auth"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("body missing %q", want)
-		}
-	}
-}
-
 func TestPairLabelsTheDevice(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"", "admin"},

@@ -27,15 +27,11 @@ The operator also serves a **web admin** for creating and editing environments. 
 itself, which carry the label `app.kubernetes.io/managed-by: t3code-admin`. Environments managed with GitOps or
 `kubectl` are shown read-only.
 
-### Agent CLIs
+### Agents
 
 The environment image includes T3 Code, [mise](https://mise.jdx.dev), the GitHub CLI and common build tools. It does
-**not** include Claude Code or Codex, because their licenses don't allow redistribution. The image only pins their
-versions. On first start, the container installs them into the home volume in the background, so T3 Code is
-available immediately. Restarts reuse the installed CLIs, and a new image version with newer pins upgrades them.
-
-To change what gets installed, set `T3CODE_AGENT_PACKAGES` on the environment image to a space-separated list of npm
-package specs. Set it to an empty string to skip the install.
+not include any coding agents. Install and sign in to them from T3 Code's provider settings, which walk you through
+each one.
 
 ## Prerequisites
 
@@ -128,8 +124,8 @@ spec:
 ```
 
 The environment comes up at `https://alice<hostname-suffix>`. To pair a browser or device, open `/_admin` on that
-host and create a pairing link or scan its QR code. Then sign in to your agents from the T3 Code terminal (for
-example `claude`, `codex login`, `gh auth login`). Credentials persist on the home volume.
+host and create a pairing link or scan its QR code. Then add your agents from T3 Code's provider settings. Logins
+persist on the home volume.
 
 - `spec.suspend: true` scales the environment to zero and keeps its data.
 - Deleting a `T3Environment` keeps its namespace and volume. Re-creating it with the same name reuses them; delete
