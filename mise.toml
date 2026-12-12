@@ -13,7 +13,7 @@ python = "3.14.10"
 setup-envtest = "0.25.3"
 shellcheck = "0.12.0"
 trivy = "0.77.0"
-uv = { version = "0.13.14", depends = ["python"] }
+uv = { version = "0.13.15", depends = ["python"] }
 yamllint = { version = "1.38.0", depends = ["uv"], uvx = true }
 
 [env]
