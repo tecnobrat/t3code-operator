@@ -122,11 +122,12 @@ jobs:
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   build-image:
+    if: github.event_name == 'pull_request'
     name: "Build (image: ${{ matrix.image }})"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      group: ${{ github.workflow }}-image-${{ matrix.image }}-${{ github.event.pull_request.number || github.ref }}
+      group: ${{ github.workflow }}-image-${{ matrix.image }}-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
@@ -148,24 +149,12 @@ jobs:
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # The combined action saves in its post step, which runs after the cache dance extracts the mounts; only main
-      # saves, so pull requests restore without it.
-      - name: Restore and save Go cache mounts
-        if: ${{ github.event_name == 'push' }}
-        id: go-mounts-main
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: go-mounts
-          key: ${{ runner.os }}-${{ runner.arch }}-go-docker-${{ matrix.image }}-${{ hashFiles('go.sum') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-docker-${{ matrix.image }}-
-
       - name: Restore Go cache mounts
-        if: ${{ github.event_name != 'push' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: go-mounts
           key: ${{ runner.os }}-${{ runner.arch }}-go-docker-${{ matrix.image }}-${{ hashFiles('go.sum') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-docker-${{ matrix.image }}-
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-docker-environment-
 
       - name: Inject Go cache mounts into the build
         uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
@@ -176,7 +165,7 @@ jobs:
               "go-mounts/mod": "/go/pkg/mod",
               "go-mounts/build": "/root/.cache/go-build"
             }
-          skip-extraction: ${{ github.event_name != 'push' || steps.go-mounts-main.outputs.cache-hit == 'true' }}
+          skip-extraction: true
 
       - name: Build image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -195,8 +184,11 @@ jobs:
     needs: [lint, test, build-image]
     if: always()
     steps:
-      - name: Require every CI job
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+      - name: Require all applicable CI jobs
+        if: >-
+          needs.lint.result != 'success' ||
+          needs.test.result != 'success' ||
+          needs.build-image.result != (github.event_name == 'push' && 'skipped' || 'success')
         run: |
           echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}, build-image: ${{ needs.build-image.result }}"
           exit 1
