@@ -86,12 +86,13 @@ tools the job needs in its `jdx/mise-action` `install_args` instead. The mise an
 event types and save only from `main`. Concurrency is job-level, and every job's group includes a key unique to that
 job, so stale runs are cancelled per job and jobs never cancel each other.
 
-CI also builds every image without pushing, in parallel `Build (image: …)` jobs. They read layers from each image's
-`:buildcache` tag on ghcr, which only the publishing workflows write (`environment-images.yaml` and `release.yaml`), and
-inject Go module and build caches into the Dockerfiles' cache mounts with buildkit-cache-dance, which only `main` saves.
-The Go cache keys hash `go.sum` alone and fall back to the newest cache by prefix. Branch protection requires the `Check` job, the CI version of `mise run check`: it only
-aggregates the other jobs and fails if any of them did not succeed; keep that name when renaming or adding jobs, and
-add every new job to its `needs`. `Check` appears only after `Lint, scan, build`, `Test` and the `Build (image: …)` jobs
+Only pull requests validate all three images in parallel `Build (image: …)` jobs. On `main`, only the publishing
+workflows build images, for changed environment inputs or an operator release. Publishers write each image's
+`:buildcache` tag on GHCR and save Go cache mounts with buildkit-cache-dance. PRs only restore caches. Operator
+builds can reuse environment Go caches from `main` because PRs cannot read caches saved under release tags.
+Branch protection requires the `Check` job, the CI version of `mise run check`. It requires lint and test to succeed
+and the image matrix to succeed on PRs or be skipped on pushes. Keep its name and include new jobs in both its
+`needs` and result checks. On PRs, `Check` appears only after `Lint, scan, build`, `Test` and the `Build (image: …)` jobs
 finish, so tools that list a PR's required checks may not show it yet and can report "all required checks passed"
 from `Lint PR title` alone. A PR isn't green, or ready to hand back, until `Check` itself has passed.
 
