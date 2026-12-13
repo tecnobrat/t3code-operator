@@ -110,6 +110,7 @@
         "k8s.io/code-generator",
       ],
       groupName: "kubernetes modules",
+      allowedVersions: "/^v?0\\./",
     },
     {
       description: ["Compare T3 Code nightlies by their full prerelease, which semver-coerced versioning drops"],
