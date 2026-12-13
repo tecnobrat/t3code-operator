@@ -448,7 +448,7 @@ provenance = "github-attestations"
 version = "1.38.0"
 backend = "pypi:yamllint"
 specifiers = ["1.38.0"]
-uv = { path = ".mise/locks/yamllint/1.38.0~b9b4827c", digest = "sha256:8f73333af816b94e255d807513cf0e56b0b809109b4be7553ad4b733e9285ab4" }
+uv = { path = ".mise/locks/yamllint/1.38.0~b9b4827c", digest = "sha256:f953f50ba0203a115a3515c149f588cc046ec1f7a6094bd0ca2aaccadfc5d9e3" }
 
 [tools.yamllint.options]
 uvx = "true"
