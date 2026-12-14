@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/tecnobrat/t3code-operator/compare/v0.1.5...v0.1.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* **controller:** remove owned Traefik Middleware when forward auth is disabled ([#103](https://github.com/tecnobrat/t3code-operator/issues/103)) ([606f746](https://github.com/tecnobrat/t3code-operator/commit/606f74649956bf2d3ad67fee73575af26af84898))
+
 ## [0.1.5](https://github.com/tecnobrat/t3code-operator/compare/v0.1.4...v0.1.5) (2026-12-14)
 
 
