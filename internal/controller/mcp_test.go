@@ -60,8 +60,11 @@ func TestCloudConnectorOptIn(t *testing.T) {
 			cm := &corev1.ConfigMap{}
 			err := k8sClient.Get(ctx, cmKey, cm)
 			if len(want) == 0 {
-				if !apierrors.IsNotFound(err) || len(pod.Volumes) != 1 {
-					return fmt.Errorf("expected no policy volume or ConfigMap, got %v, %v", pod.Volumes, err)
+				if err != nil && !apierrors.IsNotFound(err) {
+					return err
+				}
+				if err == nil || len(pod.Volumes) != 1 {
+					return fmt.Errorf("policy ConfigMap or volume still present")
 				}
 				return nil
 			}
