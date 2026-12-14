@@ -1,0 +1,22 @@
+---
+# A typical environment: commit identity, the GitHub CLI login, and a little more CPU and memory than the default.
+apiVersion: t3code.tecnobrat.com/v1alpha1
+kind: T3Environment
+metadata:
+  name: alice
+spec:
+  owner: alice@example.com
+  displayName: Alice's workspace
+  git:
+    name: Alice
+    email: alice@example.com
+    github:
+      auth: gh
+  storage:
+    size: 100Gi
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+    limits:
+      memory: 8Gi

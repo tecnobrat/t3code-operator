@@ -24,7 +24,8 @@ Layout: `api/v1alpha1` (types; markers drive generated CRD/RBAC), `internal/envi
 `internal/controller` (reconciler + envtest suite), `cmd/operator`, `internal/webadmin` (operator web admin and OIDC login,
 with public `GET /healthz`), `cmd/admin` + `internal/admin` (admin sidecar),
 `internal/ui` (stylesheet and template helpers both admin UIs embed), `deploy/` (the generic kustomize install base),
-`examples/` (overlays for optional integrations),
+`examples/` (install overlays and `T3Environment` manifests the docs link to; CI renders the overlays and
+validates the manifests against the CRD), `docs/` (user documentation; the README keeps only a quick start),
 `images/environment` (the per-user environment image, built once per `spec.channel`: `environment` from the stable
 T3 Code pin, `environment-nightly` with `T3CODE_CHANNEL=nightly` from the nightly pin), `internal/registry` (resolves
 image tags to digests). The image bundles no agent CLIs; users install and sign in to them from T3 Code's provider

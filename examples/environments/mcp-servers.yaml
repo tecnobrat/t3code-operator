@@ -1,0 +1,14 @@
+---
+# Personal MCP servers, added to any the operator manages with --mcp-server. Users sign in from T3 Code.
+apiVersion: t3code.tecnobrat.com/v1alpha1
+kind: T3Environment
+metadata:
+  name: alice
+spec:
+  owner: alice@example.com
+  mcpServers:
+    team:
+      url: https://team.example.com/mcp
+    docs:
+      url: https://docs.example.com/mcp
+  enableCloudConnectors: true
