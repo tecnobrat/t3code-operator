@@ -1,4 +1,4 @@
-package admin
+package gitconfig
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -75,7 +74,7 @@ func settings(t *testing.T, g *GitHome) GitSettings {
 }
 
 func TestGitSettingsEmptyHome(t *testing.T) {
-	if s := settings(t, newGitHome(t)); s != (GitSettings{GitHubURL: "https://github.com/owner/repo.git"}) || s.AuthOverridden() {
+	if s := settings(t, newGitHome(t)); s != (GitSettings{Auth: GitAuthNone, GitHubURL: "https://github.com/owner/repo.git"}) || s.AuthOverridden() {
 		t.Errorf("settings = %+v", s)
 	}
 }
@@ -83,14 +82,14 @@ func TestGitSettingsEmptyHome(t *testing.T) {
 func TestGitReportsUserOverrides(t *testing.T) {
 	ctx := context.Background()
 	g := newGitHome(t)
-	if err := g.SetAuth(ctx, GitAuthSSH); err != nil {
+	if err := g.Configure(ctx, "", "", GitAuthGenerateSSH); err != nil {
 		t.Fatal(err)
 	}
 	if s := settings(t, g); s.GitHubURL != "git@github.com:owner/repo.git" || s.AuthOverridden() {
 		t.Errorf("ssh mode: %+v", s)
 	}
 	writeHomeFile(t, g, ".gitconfig", "[url \"ssh://git@github.com/\"]\n\tinsteadOf = https://github.com/\n"+readHomeFile(t, g, ".gitconfig"))
-	if err := g.SetAuth(ctx, GitAuthHTTPS); err != nil {
+	if err := g.Configure(ctx, "", "", GitAuthGH); err != nil {
 		t.Fatal(err)
 	}
 	if s := settings(t, g); s.GitHubURL != "ssh://git@github.com/owner/repo.git" || !s.AuthOverridden() {
@@ -109,7 +108,7 @@ func TestGitSetIdentityWritesManagedInclude(t *testing.T) {
 	g := newGitHome(t)
 	user := "[user]\n\tname = Old\n[alias]\n\tco = checkout\n"
 	writeHomeFile(t, g, ".gitconfig", user)
-	if err := g.SetIdentity(ctx, " Alice Smith ", "alice@example.dev"); err != nil {
+	if err := g.Configure(ctx, " Alice Smith ", "alice@example.dev", GitAuthNone); err != nil {
 		t.Fatal(err)
 	}
 	if s := settings(t, g); s.Name != "Alice Smith" || s.Email != "alice@example.dev" {
@@ -118,7 +117,7 @@ func TestGitSetIdentityWritesManagedInclude(t *testing.T) {
 	if got, want := readHomeFile(t, g, ".gitconfig"), user+"[include]\n\tpath = "+managedInclude+"\n"; got != want {
 		t.Errorf("global config =\n%s\nwant\n%s", got, want)
 	}
-	if err := g.SetIdentity(ctx, "", "alice@example.dev"); err != nil {
+	if err := g.Configure(ctx, "", "alice@example.dev", GitAuthNone); err != nil {
 		t.Fatal(err)
 	}
 	if s := settings(t, g); s.Name != "Old" {
@@ -132,7 +131,7 @@ func TestGitSetIdentityWritesManagedInclude(t *testing.T) {
 func TestGitIncludeUsesXDGConfigWhenPresent(t *testing.T) {
 	g := newGitHome(t)
 	writeHomeFile(t, g, ".config/git/config", "[user]\n\temail = old@example.dev\n")
-	if err := g.SetIdentity(context.Background(), "Alice", ""); err != nil {
+	if err := g.Configure(context.Background(), "Alice", "", GitAuthNone); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(readHomeFile(t, g, ".config/git/config"), managedInclude) {
@@ -151,12 +150,12 @@ func TestGitSetAuthSwitchesModesWithoutTouchingUserConfig(t *testing.T) {
 	g := newGitHome(t)
 	user := "[credential \"https://github.com\"]\n\thelper = manager\n[url \"git@github.com:\"]\n\tinsteadOf = git://github.com/\n"
 	writeHomeFile(t, g, ".gitconfig", user)
-	for _, auth := range []GitAuth{GitAuthSSH, GitAuthHTTPS, GitAuthSSH, GitAuthNone, GitAuthHTTPS} {
-		if err := g.SetAuth(ctx, auth); err != nil {
-			t.Fatalf("SetAuth(%q): %v", auth, err)
+	for _, auth := range []GitAuth{GitAuthGenerateSSH, GitAuthGH, GitAuthGenerateSSH, GitAuthNone, GitAuthToken, GitAuthGH} {
+		if err := g.Configure(ctx, "", "", auth); err != nil {
+			t.Fatalf("Configure(%q): %v", auth, err)
 		}
 		if s := settings(t, g); s.Auth != auth {
-			t.Errorf("after SetAuth(%q) auth = %q", auth, s.Auth)
+			t.Errorf("after Configure(%q) auth = %q", auth, s.Auth)
 		}
 	}
 	if got := readHomeFile(t, g, ".gitconfig"); got != user+"[include]\n\tpath = "+managedInclude+"\n" {
@@ -174,7 +173,7 @@ func TestGitSetAuthSwitchesModesWithoutTouchingUserConfig(t *testing.T) {
 func TestGitSSHModeRewritesGitHubURLs(t *testing.T) {
 	ctx := context.Background()
 	g := newGitHome(t)
-	if err := g.SetAuth(ctx, GitAuthSSH); err != nil {
+	if err := g.Configure(ctx, "", "", GitAuthGenerateSSH); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--get-url", "https://github.com/acme/repo.git")
@@ -189,7 +188,7 @@ func TestGitSSHModeRewritesGitHubURLs(t *testing.T) {
 }
 
 func TestGitSetAuthRejectsUnknownMode(t *testing.T) {
-	if err := newGitHome(t).SetAuth(context.Background(), "gitlab"); err == nil {
+	if err := newGitHome(t).Configure(context.Background(), "", "", "gitlab"); err == nil {
 		t.Error("expected error")
 	}
 }
@@ -197,11 +196,11 @@ func TestGitSetAuthRejectsUnknownMode(t *testing.T) {
 func TestGitFailedEditChangesNothing(t *testing.T) {
 	ctx := context.Background()
 	g := newGitHome(t)
-	if err := g.SetAuth(ctx, GitAuthSSH); err != nil {
+	if err := g.Configure(ctx, "", "", GitAuthGenerateSSH); err != nil {
 		t.Fatal(err)
 	}
 	global, managed := readHomeFile(t, g, ".gitconfig"), readHomeFile(t, g, ".config/t3code/gitconfig")
-	if err := failingGit(t, g, "--add").SetAuth(ctx, GitAuthHTTPS); err == nil || !strings.Contains(err.Error(), "boom") {
+	if err := failingGit(t, g, "--add").Configure(ctx, "", "", GitAuthGH); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("err = %v, want the --add failure", err)
 	}
 	if readHomeFile(t, g, ".gitconfig") != global || readHomeFile(t, g, ".config/t3code/gitconfig") != managed {
@@ -217,15 +216,15 @@ func TestGitCommandFailuresAreErrors(t *testing.T) {
 	if _, err := failingGit(t, newGitHome(t), "--includes").Settings(ctx); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("Settings err = %v", err)
 	}
-	if err := failingGit(t, newGitHome(t), "include.path").SetIdentity(ctx, "Alice", ""); err == nil {
+	if err := failingGit(t, newGitHome(t), "include.path").Configure(ctx, "Alice", "", GitAuthNone); err == nil {
 		t.Error("SetIdentity: expected the include failure")
 	}
 	for failOn, name := range map[string]string{"--replace-all": "Alice", "--unset-all": ""} {
-		if err := failingGit(t, newGitHome(t), failOn).SetIdentity(ctx, name, ""); err == nil {
+		if err := failingGit(t, newGitHome(t), failOn).Configure(ctx, name, "", GitAuthNone); err == nil {
 			t.Errorf("SetIdentity with %s failing: expected error", failOn)
 		}
 	}
-	if err := failingGit(t, newGitHome(t), "--unset-all").SetAuth(ctx, GitAuthNone); err == nil {
+	if err := failingGit(t, newGitHome(t), "--unset-all").Configure(ctx, "", "", GitAuthNone); err == nil {
 		t.Error("SetAuth: expected error")
 	}
 }
@@ -234,7 +233,7 @@ func TestGitManagedFileErrors(t *testing.T) {
 	ctx := context.Background()
 	g := newGitHome(t)
 	writeHomeFile(t, g, ".config/t3code", "not a directory")
-	if err := g.SetIdentity(ctx, "Alice", ""); err == nil {
+	if err := g.Configure(ctx, "Alice", "", GitAuthNone); err == nil {
 		t.Error("SetIdentity: expected error")
 	}
 }
@@ -254,7 +253,7 @@ func TestGitRejectsNonRegularManagedFile(t *testing.T) {
 		if err := setup(g); err != nil {
 			t.Fatal(err)
 		}
-		if err := g.SetAuth(ctx, GitAuthSSH); err == nil {
+		if err := g.Configure(ctx, "", "", GitAuthGenerateSSH); err == nil {
 			t.Errorf("%s: expected error", name)
 		}
 		if got := readHomeFile(t, g, ".gitconfig"); got != "" {
@@ -268,7 +267,7 @@ func TestGitRejectsNonRegularManagedFile(t *testing.T) {
 
 func TestGitFlagsInsecurePrivateKey(t *testing.T) {
 	g := newGitHome(t)
-	if err := g.GenerateSSHKey(context.Background()); err != nil {
+	if err := g.Configure(context.Background(), "", "", GitAuthGenerateSSH); err != nil {
 		t.Fatal(err)
 	}
 	if settings(t, g).KeyInsecure {
@@ -282,22 +281,9 @@ func TestGitFlagsInsecurePrivateKey(t *testing.T) {
 	}
 }
 
-func TestGitConcurrentEditsAreSerialized(t *testing.T) {
-	ctx := context.Background()
-	g := newGitHome(t)
-	var wg sync.WaitGroup
-	for range 4 {
-		wg.Go(func() { _ = g.SetIdentity(ctx, "Alice", "alice@example.dev") })
-		wg.Go(func() { _ = g.SetAuth(ctx, GitAuthSSH) })
-	}
-	wg.Wait()
-	if s := settings(t, g); s.Name != "Alice" || s.Email != "alice@example.dev" || s.Auth != GitAuthSSH {
-		t.Errorf("settings = %+v", s)
-	}
-}
-
 func TestSSHDirectoryErrors(t *testing.T) {
 	g := newGitHome(t)
+	writeHomeFile(t, g, ".config/t3code/gitconfig", "[t3code]\nauth = generateSSH\n")
 	writeHomeFile(t, g, ".ssh", "not a directory")
 	if err := g.GenerateSSHKey(context.Background()); err == nil {
 		t.Error("GenerateSSHKey: expected error")
@@ -310,7 +296,7 @@ func TestSSHDirectoryErrors(t *testing.T) {
 func TestGenerateSSHKey(t *testing.T) {
 	ctx := context.Background()
 	g := newGitHome(t)
-	if err := g.GenerateSSHKey(ctx); err != nil {
+	if err := g.Configure(ctx, "", "", GitAuthGenerateSSH); err != nil {
 		t.Fatal(err)
 	}
 	priv, err := os.ReadFile(g.privateKeyPath())
@@ -361,7 +347,7 @@ func TestGenerateSSHKeyReplacesOrphanedPublicKey(t *testing.T) {
 	if s, err := g.Settings(ctx); err != nil || s.PublicKey != "" {
 		t.Fatalf("orphaned .pub reported as a key: %+v, %v", s, err)
 	}
-	if err := g.GenerateSSHKey(ctx); err != nil {
+	if err := g.Configure(ctx, "", "", GitAuthGenerateSSH); err != nil {
 		t.Fatal(err)
 	}
 	if s, _ := g.Settings(ctx); !strings.HasSuffix(s.PublicKey, " alice@alice.t3.example.dev") {
@@ -372,7 +358,7 @@ func TestGenerateSSHKeyReplacesOrphanedPublicKey(t *testing.T) {
 func TestPublicKeyDerivedFromPrivateKey(t *testing.T) {
 	ctx := context.Background()
 	g := newGitHome(t)
-	if err := g.GenerateSSHKey(ctx); err != nil {
+	if err := g.Configure(ctx, "", "", GitAuthGenerateSSH); err != nil {
 		t.Fatal(err)
 	}
 	want, err := g.Settings(ctx)
@@ -399,6 +385,7 @@ func TestPublicKeyDerivedFromPrivateKey(t *testing.T) {
 
 func TestUnreadablePrivateKeyIsAnError(t *testing.T) {
 	g := newGitHome(t)
+	writeHomeFile(t, g, ".config/t3code/gitconfig", "[t3code]\nauth = generateSSH\n")
 	writeHomeFile(t, g, ".ssh/id_ed25519", "not a key")
 	if _, err := g.Settings(context.Background()); err == nil {
 		t.Error("expected error")
@@ -410,7 +397,7 @@ func ptrTo[T any](v T) *T { return &v }
 func TestPublicKeyIgnoresExtraPubRecords(t *testing.T) {
 	ctx := context.Background()
 	g := newGitHome(t)
-	if err := g.GenerateSSHKey(ctx); err != nil {
+	if err := g.Configure(ctx, "", "", GitAuthGenerateSSH); err != nil {
 		t.Fatal(err)
 	}
 	want, err := g.Settings(ctx)
@@ -428,6 +415,7 @@ func TestPublicKeyIgnoresExtraPubRecords(t *testing.T) {
 
 func TestPublicKeyFromPassphraseProtectedKey(t *testing.T) {
 	g := newGitHome(t)
+	writeHomeFile(t, g, ".config/t3code/gitconfig", "[t3code]\nauth = generateSSH\n")
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -446,14 +434,6 @@ func TestPublicKeyFromPassphraseProtectedKey(t *testing.T) {
 	}
 }
 
-func TestConfigKeyComment(t *testing.T) {
-	for baseURL, want := range map[string]string{"https://alice.t3.example.dev": "alice@alice.t3.example.dev", "": "alice@t3code"} {
-		if got := (Config{Owner: "alice", BaseURL: baseURL}).KeyComment(); got != want {
-			t.Errorf("KeyComment(%q) = %q, want %q", baseURL, got, want)
-		}
-	}
-}
-
 func TestGenerateSSHKeyCleansUpWhenPublicKeyWriteFails(t *testing.T) {
 	g := newGitHome(t)
 	if err := os.MkdirAll(g.publicKeyPath(), 0o700); err != nil {
@@ -464,5 +444,114 @@ func TestGenerateSSHKeyCleansUpWhenPublicKeyWriteFails(t *testing.T) {
 	}
 	if _, err := os.Stat(g.privateKeyPath()); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("private key left behind: %v", err)
+	}
+}
+
+func TestSetupDefaultsAndMigration(t *testing.T) {
+	for _, tc := range []struct {
+		name, global, managed string
+		want                  GitAuth
+	}{
+		{"fresh", "", "", GitAuthGH},
+		{"existing user helper", "[credential]\n helper = manager\n", "", GitAuthNone},
+		{"legacy ssh", "", "[url \"git@github.com:\"]\n insteadOf = https://github.com/\n", GitAuthGenerateSSH},
+		{"legacy HTTPS", "", "[credential \"https://github.com\"]\n helper = !gh auth git-credential\n", GitAuthGH},
+		{"legacy opt-out", "", "[user]\n name = Alice\n", GitAuthNone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGitHome(t)
+			if tc.global != "" {
+				writeHomeFile(t, g, ".gitconfig", tc.global)
+			}
+			if tc.managed != "" {
+				writeHomeFile(t, g, ".config/t3code/gitconfig", tc.managed+"[user]\n email = legacy@example.com\n")
+			}
+			for range 2 {
+				if err := g.Configure(t.Context(), "New", "", ""); err != nil {
+					t.Fatal(err)
+				}
+				s := settings(t, g)
+				if s.Auth != tc.want || s.Name != "New" || (tc.managed != "" && s.Email != "legacy@example.com") {
+					t.Fatalf("unexpected settings: %+v", s)
+				}
+			}
+			if err := g.Configure(t.Context(), "", "", GitAuthToken); err != nil {
+				t.Fatal(err)
+			}
+			if s := settings(t, g); s.Name != "" || s.Auth != GitAuthToken || s.AuthOverridden() {
+				t.Fatalf("explicit override: %+v", s)
+			}
+			if err := g.Configure(t.Context(), "", "", ""); err != nil {
+				t.Fatal(err)
+			}
+			if s := settings(t, g); s.Auth == GitAuthToken {
+				t.Fatal("token mode survived removal")
+			}
+		})
+	}
+}
+
+func TestSSHSecret(t *testing.T) {
+	source := newGitHome(t)
+	if err := source.GenerateSSHKey(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	g := newGitHome(t)
+	g.IdentityFile = source.privateKeyPath()
+	if err := g.Configure(t.Context(), "", "", GitAuthSSH); err != nil {
+		t.Fatal(err)
+	}
+	pub, err := source.publicKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := settings(t, g)
+	if s.Auth != GitAuthSSH || s.AuthOverridden() || s.PublicKey != strings.TrimSuffix(pub, " "+source.KeyComment) {
+		t.Errorf("settings = %+v", s)
+	}
+	if _, err := os.Stat(g.privateKeyPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Error("secret key copied to home")
+	}
+	if err := g.Configure(t.Context(), "", "", GitAuthGH); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(readHomeFile(t, g, ".config/t3code/gitconfig"), "ssh-ed25519") {
+		t.Error("stale public key")
+	}
+}
+
+func TestGeneratedSSHKeySurvivesRestart(t *testing.T) {
+	g := newGitHome(t)
+	if err := g.Configure(t.Context(), "", "", GitAuthGenerateSSH); err != nil {
+		t.Fatal(err)
+	}
+	want := settings(t, g).PublicKey
+	if err := g.Configure(t.Context(), "", "", GitAuthGenerateSSH); err != nil {
+		t.Fatal(err)
+	}
+	if got := settings(t, g).PublicKey; got == "" || got != want {
+		t.Error("key changed on restart")
+	}
+}
+
+func TestSSHSecretFailureLeavesPreviousConfigIntact(t *testing.T) {
+	g := newGitHome(t)
+	if err := g.Configure(t.Context(), "Alice", "", GitAuthGH); err != nil {
+		t.Fatal(err)
+	}
+	before := settings(t, g)
+	g.IdentityFile = filepath.Join(t.TempDir(), "key")
+	for _, tc := range []string{"missing", "malformed"} {
+		if tc == "malformed" {
+			if err := os.WriteFile(g.IdentityFile, []byte("invalid"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := g.Configure(t.Context(), "Bob", "", GitAuthSSH); err == nil {
+			t.Errorf("%s key accepted", tc)
+		}
+		if got := settings(t, g); got != before {
+			t.Errorf("%s key left partial configuration", tc)
+		}
 	}
 }

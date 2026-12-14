@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/tecnobrat/t3code-operator/internal/admin"
+	"github.com/tecnobrat/t3code-operator/internal/gitconfig"
 )
 
 func main() {
@@ -27,7 +28,7 @@ func main() {
 		os.Exit(1) //nolint:gocritic // nothing deferred needs to run before exit
 	}
 	t3 := admin.CLI{Binary: "t3", BaseDir: cfg.BaseDir, BaseURL: cfg.BaseURL}
-	git := &admin.GitHome{Binary: "git", Home: cfg.Home, KeyComment: cfg.KeyComment()}
+	git := &gitconfig.GitHome{Binary: "git", Home: cfg.Home}
 	if err := admin.Run(ctx, ln, cfg, t3, git, log); err != nil {
 		log.Error("admin server failed", "error", err)
 		os.Exit(1)

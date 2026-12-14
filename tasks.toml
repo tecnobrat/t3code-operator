@@ -150,10 +150,10 @@ if [ -z "$version" ]; then
   echo "images/environment/Dockerfile has no ${pin} pin" >&2
   exit 1
 fi
-{% raw %}modules="$(go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/admin | sort -u)"{% endraw %}
+{% raw %}modules="$(go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/admin ./cmd/git-setup | sort -u)"{% endraw %}
 hash="$({
   grep -v "^ARG ${other}=" images/environment/Dockerfile
-  git ls-files -s images/environment cmd/admin internal/admin internal/ui
+  git ls-files -s images/environment cmd/admin cmd/git-setup internal/admin internal/gitconfig internal/ui
   echo "$modules"
 } | sha256sum | cut -d' ' -f1)"
 echo "version=$version"

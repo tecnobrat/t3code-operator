@@ -10,4 +10,6 @@ eval "$(mise activate bash)"
 EOF
 fi
 
+/usr/local/bin/git-setup
+
 exec t3 serve --mode web --host 0.0.0.0 --port 3773 --no-browser --base-dir "$HOME/.t3"

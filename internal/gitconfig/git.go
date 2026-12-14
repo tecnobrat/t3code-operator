@@ -1,4 +1,4 @@
-package admin
+package gitconfig
 
 import (
 	"bytes"
@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -22,9 +21,11 @@ import (
 type GitAuth string
 
 const (
-	GitAuthNone  GitAuth = ""
-	GitAuthSSH   GitAuth = "ssh"
-	GitAuthHTTPS GitAuth = "https"
+	GitAuthNone        GitAuth = "none"
+	GitAuthToken       GitAuth = "token"
+	GitAuthGenerateSSH GitAuth = "generateSSH"
+	GitAuthSSH         GitAuth = "ssh"
+	GitAuthGH          GitAuth = "gh"
 )
 
 const (
@@ -33,7 +34,7 @@ const (
 	credentialKey    = "credential.https://github.com.helper" //nolint:gosec // a config key, not a credential
 	ghCredentialHelp = "!gh auth git-credential"              //nolint:gosec // a helper command, not a credential
 
-	// managedInclude is how the user's global config references the file this page owns; git expands the ~.
+	// managedInclude is how the user's global config references the file T3 Code owns; git expands the ~.
 	managedInclude = "~/.config/t3code/gitconfig"
 )
 
@@ -53,24 +54,15 @@ type GitSettings struct {
 // AuthOverridden reports that the user's own git config routes GitHub remotes differently from the chosen mode.
 func (s GitSettings) AuthOverridden() bool {
 	rewritten := !strings.HasPrefix(s.GitHubURL, sshInsteadOf)
-	return (s.Auth == GitAuthSSH && !rewritten) || (s.Auth == GitAuthHTTPS && rewritten)
+	return ((s.Auth == GitAuthSSH || s.Auth == GitAuthGenerateSSH) && !rewritten) ||
+		((s.Auth == GitAuthGH || s.Auth == GitAuthToken) && rewritten)
 }
 
-type Git interface {
-	Settings(ctx context.Context) (GitSettings, error)
-	SetIdentity(ctx context.Context, name, email string) error
-	SetAuth(ctx context.Context, auth GitAuth) error
-	GenerateSSHKey(ctx context.Context) error
-}
-
-// GitHome manages the git identity, GitHub auth wiring, and SSH key in the home directory both containers share.
-// It writes only its own include file, never values the user put in their global config.
 type GitHome struct {
-	Binary     string
-	Home       string
-	KeyComment string
-
-	mu sync.Mutex
+	Binary       string
+	Home         string
+	KeyComment   string
+	IdentityFile string
 }
 
 func (g *GitHome) managedPath() string {
@@ -95,6 +87,13 @@ func (g *GitHome) Settings(ctx context.Context) (GitSettings, error) {
 	}
 	if s.GitHubURL, err = g.resolveGitHubURL(ctx); err != nil {
 		return s, err
+	}
+	if s.Auth == GitAuthSSH {
+		s.PublicKey, err = g.get(ctx, "t3code.publicKey", "--file", g.managedPath())
+		return s, err
+	}
+	if s.Auth != GitAuthGenerateSSH {
+		return s, nil
 	}
 	if s.PublicKey, err = g.publicKey(); err != nil || s.PublicKey == "" {
 		return s, err
@@ -122,13 +121,18 @@ func (g *GitHome) resolveGitHubURL(ctx context.Context) (string, error) {
 }
 
 func (g *GitHome) managedAuth(ctx context.Context, file string) (GitAuth, error) {
+	auth, err := g.get(ctx, "t3code.auth", "--file", file)
+	if err != nil || auth != "" {
+		return GitAuth(auth), err
+	}
+	// Homes configured by the original admin page have no auth marker.
 	insteadOf, err := g.get(ctx, sshInsteadOfKey, "--file", file)
 	if err != nil || insteadOf == sshInsteadOf {
-		return GitAuthSSH, err
+		return GitAuthGenerateSSH, err
 	}
 	helper, err := g.get(ctx, credentialKey, "--file", file)
 	if err != nil || helper == ghCredentialHelp {
-		return GitAuthHTTPS, err
+		return GitAuthGH, err
 	}
 	return GitAuthNone, nil
 }
@@ -170,53 +174,105 @@ func sshPublicKey(pemBytes []byte) (ssh.PublicKey, error) {
 	return nil, err
 }
 
-func (g *GitHome) SetIdentity(ctx context.Context, name, email string) error {
+func (g *GitHome) Configure(ctx context.Context, name, email string, auth GitAuth) error {
+	if auth == GitAuthGenerateSSH {
+		if err := g.GenerateSSHKey(ctx); err != nil && !errors.Is(err, ErrSSHKeyExists) {
+			return err
+		}
+	}
 	return g.update(ctx, func(file string) error {
-		for _, kv := range [][2]string{{"user.name", name}, {"user.email", email}} {
-			if value := strings.TrimSpace(kv[1]); value == "" {
-				if err := g.unset(ctx, file, kv[0]); err != nil {
-					return err
-				}
-			} else if err := g.run(ctx, 0, "--file", file, "--replace-all", kv[0], value); err != nil {
+		if err := g.setIdentity(ctx, file, "name", name); err != nil {
+			return err
+		}
+		if err := g.setIdentity(ctx, file, "email", email); err != nil {
+			return err
+		}
+		if auth == "" {
+			mode, err := g.defaultAuth(ctx)
+			if err != nil || mode == "" {
 				return err
 			}
+			if err := g.setAuth(ctx, file, mode); err != nil {
+				return err
+			}
+			return g.unset(ctx, file, "t3code.auth")
 		}
-		return nil
+		return g.setAuth(ctx, file, auth)
 	})
 }
 
-func (g *GitHome) SetAuth(ctx context.Context, auth GitAuth) error {
-	if auth != GitAuthNone && auth != GitAuthSSH && auth != GitAuthHTTPS {
-		return fmt.Errorf("unknown git auth mode %q", auth)
+// Preserve each legacy identity field until the spec first takes ownership of it.
+func (g *GitHome) setIdentity(ctx context.Context, file, field, value string) error {
+	key, marker := "user."+field, "t3code."+field
+	if value = strings.TrimSpace(value); value == "" {
+		owned, err := g.get(ctx, marker, "--file", file)
+		if err != nil || owned == "" {
+			return err
+		}
+		return g.unset(ctx, file, key)
 	}
-	return g.update(ctx, func(file string) error {
-		if err := g.unset(ctx, file, sshInsteadOfKey); err != nil {
+	if err := g.run(ctx, 0, "--file", file, "--replace-all", marker, "true"); err != nil {
+		return err
+	}
+	return g.run(ctx, 0, "--file", file, "--replace-all", key, value)
+}
+
+func (g *GitHome) defaultAuth(ctx context.Context) (GitAuth, error) {
+	if _, err := os.Stat(g.managedPath()); err == nil {
+		mode, err := g.get(ctx, "t3code.auth", "--file", g.managedPath())
+		if err != nil || mode == "" {
+			return "", err
+		}
+	}
+	helper, err := g.output(ctx, exitKeyMissing, "--global", "--includes", "--get-urlmatch", "credential.helper", sshInsteadOf)
+	if err != nil || (helper != "" && strings.TrimSpace(helper) != ghCredentialHelp) {
+		return GitAuthNone, err
+	}
+	return GitAuthGH, nil
+}
+
+func (g *GitHome) setAuth(ctx context.Context, file string, auth GitAuth) error {
+	for _, key := range []string{sshInsteadOfKey, credentialKey, "t3code.publicKey"} {
+		if err := g.unset(ctx, file, key); err != nil {
 			return err
 		}
-		if err := g.unset(ctx, file, credentialKey); err != nil {
-			return err
-		}
-		switch auth {
-		case GitAuthSSH:
-			return g.run(ctx, 0, "--file", file, "--add", sshInsteadOfKey, sshInsteadOf)
-		case GitAuthHTTPS:
-			// Matches `gh auth setup-git`: the empty helper clears inherited helpers before gh takes over.
-			if err := g.run(ctx, 0, "--file", file, "--add", credentialKey, ""); err != nil {
+	}
+	if err := g.run(ctx, 0, "--file", file, "--replace-all", "t3code.auth", string(auth)); err != nil {
+		return err
+	}
+	switch auth {
+	case GitAuthSSH, GitAuthGenerateSSH:
+		if auth == GitAuthSSH {
+			priv, err := os.ReadFile(g.IdentityFile)
+			if err != nil {
 				return err
 			}
-			return g.run(ctx, 0, "--file", file, "--add", credentialKey, ghCredentialHelp)
-		case GitAuthNone:
+			key, err := sshPublicKey(priv)
+			if err != nil {
+				return err
+			}
+			if err := g.run(ctx, 0, "--file", file, "--replace-all", "t3code.publicKey", authorizedKey(key, "")); err != nil {
+				return err
+			}
 		}
+		return g.run(ctx, 0, "--file", file, "--add", sshInsteadOfKey, sshInsteadOf)
+	case GitAuthGH, GitAuthToken:
+		// Matches gh auth setup-git: an empty helper clears inherited helpers.
+		if err := g.run(ctx, 0, "--file", file, "--add", credentialKey, ""); err != nil {
+			return err
+		}
+		return g.run(ctx, 0, "--file", file, "--add", credentialKey, ghCredentialHelp)
+	case GitAuthNone:
 		return nil
-	})
+	default:
+		return fmt.Errorf("unknown git auth mode %q", auth)
+	}
 }
 
 // update stages an edited copy of the managed file, adds the include to the user's global config, then renames the
 // copy into place. A failure before the rename leaves at most an include of the previous file, or of a missing file,
 // which git ignores.
 func (g *GitHome) update(ctx context.Context, edit func(file string) error) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	path := g.managedPath()
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a regular file", path)
@@ -266,8 +322,6 @@ func (g *GitHome) ensureIncluded(ctx context.Context) error {
 }
 
 func (g *GitHome) GenerateSSHKey(context.Context) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	if _, err := os.Lstat(g.privateKeyPath()); err == nil {
 		return ErrSSHKeyExists
 	} else if !errors.Is(err, fs.ErrNotExist) {
