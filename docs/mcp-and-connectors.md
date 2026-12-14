@@ -35,7 +35,7 @@ With the flags above, this environment gets `litellm`, `docs` and `team`.
   supported agents in that environment. Changing a server's name or URL can require signing in again.
 - **Names** start with a lowercase letter and have up to 48 lowercase letters, digits, hyphens or underscores.
   `t3-code` and `t3-code-direct` are reserved.
-- **Up to 64** servers per environment.
+- **Up to 64** personal servers per environment, not counting the operator's.
 - **Operator names win.** If an environment uses a name the operator also sets, the operator's URL is used and the
   `MCPServerConflict` condition lists the entries to rename:
 

@@ -72,7 +72,7 @@ See [Git and GitHub](../git-and-github.md).
 |---|---|---|---|
 | `name` | string | none | `user.name` for commits |
 | `email` | string | none | `user.email` for commits |
-| `github.auth` | `gh` \| `token` \| `ssh` \| `generateSSH` \| `none` | `gh` on a fresh home | How Git authenticates to GitHub. Omit to keep an existing home's setup. |
+| `github.auth` | `gh` \| `token` \| `ssh` \| `generateSSH` \| `none` | `gh` on a fresh home | How Git authenticates to GitHub. See [omitting `auth`](../git-and-github.md#choose-an-auth-mode). |
 | `github.tokenSecretRef` | `{name, key}` | none | Secret in the environment namespace holding a GitHub token. Required for, and only allowed with, `auth: token`. |
 | `github.sshKeySecretRef` | `{name, key}` | none | Secret in the environment namespace holding an SSH private key. Required for, and only allowed with, `auth: ssh`. |
 

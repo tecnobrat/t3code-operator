@@ -16,14 +16,14 @@ at `https://<name><hostname-suffix>`.
 
 - Kubernetes with a default StorageClass.
 - [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs and a Gateway for the environment routes.
-- A CNI that enforces NetworkPolicy.
+- A CNI that enforces NetworkPolicy. Without it, environment pods are reachable from anywhere in the cluster.
 - An identity provider: either [native OpenID Connect](docs/authentication.md#native-openid-connect), or an
   authenticating proxy in front of your Gateway that sets trusted identity headers.
 
 ## Quick start
 
 **1. Install the operator.** Copy [`examples/quickstart`](examples/quickstart/kustomization.yaml), point its base at
-a [release](https://github.com/tecnobrat/t3code-operator/releases), and set your hostname and Gateway:
+a [release](https://github.com/tecnobrat/t3code-operator/releases), and set your hostname, Gateway and admin group:
 
 ```yaml
 resources:
@@ -33,6 +33,11 @@ resources:
 ```sh
 kubectl apply -k .
 ```
+
+The quickstart trusts identity headers from your Gateway. Your authenticating proxy must set them itself and strip any
+copies the client sends; without it, anyone can claim to be an admin. See [Security model](docs/security.md). For
+native OIDC instead, add the settings from [`examples/oidc`](examples/oidc/kustomization.yaml) and skip the header
+flags.
 
 **2. Create an environment.** The owner must match the username your identity provider reports:
 
@@ -73,7 +78,8 @@ Reference: [operator flags](docs/reference/operator-flags.md) ·
 
 ## Development
 
-This repo uses [mise](https://mise.jdx.dev) for its toolchain and tasks. Run `mise install`, then:
+This repo uses [mise](https://mise.jdx.dev) for its toolchain and tasks; `mise.toml` is the source of truth for tool
+versions. Run `mise install`, then:
 
 ```sh
 mise run format   # regenerate CRD/RBAC/deepcopy and format sources

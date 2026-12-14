@@ -34,7 +34,14 @@ Set `spec.git.github.auth`:
 | `generateSSH` | Users register an environment-generated key with GitHub | [`git-generate-ssh.yaml`](../examples/environments/git-generate-ssh.yaml) |
 | `none` | Users manage their own Git configuration | — |
 
-Omitting `auth` keeps whatever an existing home volume already has. Existing SSH remotes keep using SSH in every mode.
+If you omit `auth`:
+
+- On a fresh home volume, it becomes `gh`, or `none` if the user's own Git config already sets another credential
+  helper.
+- If the spec has never set it, earlier settings made from the admin page are kept.
+- If you remove a mode the spec previously set, it falls back to that same default.
+
+Existing SSH remotes keep using SSH in every mode.
 
 ### `gh`: the GitHub CLI login
 
@@ -55,8 +62,11 @@ spec:
 Create the Secret in the environment's namespace:
 
 ```sh
-kubectl -n t3code-env-alice create secret generic github --from-literal=token=<token>
+kubectl -n t3code-env-alice create secret generic github --from-file=token=./github-token
 ```
+
+Reading the token from a file keeps it out of your shell history. Better still, have your secret manager create the
+Secret.
 
 Git (over HTTPS) and the bundled `gh` CLI both use the token. The pod waits for the Secret before it starts. Updates to
 the Secret take effect on the next Git or `gh` call, once Kubernetes refreshes the mounted volume.
@@ -79,13 +89,13 @@ kubectl -n t3code-env-alice create secret generic github --from-file=ssh-private
 
 ### `generateSSH`: an environment-generated key
 
-The environment generates an Ed25519 key on first start, or reuses `~/.ssh/id_ed25519` if it exists. Copy the public
-key from `/_admin` and [add it to GitHub](https://github.com/settings/ssh/new).
+The environment generates an Ed25519 key on first start, or reuses `~/.ssh/id_ed25519` if it exists.
 
 ### SSH modes and `gh`
 
-Both SSH modes rewrite `https://github.com/` remotes to SSH. They don't sign in to `gh`; run `gh auth login`
-separately for API access.
+In both SSH modes, copy the public key from `/_admin` and [add it to GitHub](https://github.com/settings/ssh/new).
+Both rewrite `https://github.com/` remotes to SSH. They don't sign in to `gh`; run `gh auth login` separately for API
+access.
 
 ## Rotate credentials
 
@@ -93,7 +103,7 @@ separately for API access.
 |---|---|
 | `token` | Update the Secret. No restart needed. |
 | `ssh` | Point `sshKeySecretRef` at a new Secret, or restart the pod, so the private key and the public key shown on `/_admin` change together. |
-| `generateSSH` | Delete `~/.ssh/id_ed25519*` in the environment and restart the pod. |
+| `generateSSH` | Move `~/.ssh/id_ed25519` and `~/.ssh/id_ed25519.pub` aside and restart the pod. Register the new public key, then delete the old key from GitHub and the environment. |
 
 ## How it works
 
@@ -101,8 +111,8 @@ At startup the environment writes `~/.config/t3code/gitconfig` and includes it f
 main container mounts the referenced Secret.
 
 - Changing `spec.git` restarts the pod.
-- Omitted fields leave earlier settings alone. Removing a field you previously set falls back to the user's own
-  config.
+- Omitted identity fields leave earlier settings alone. Removing a field you previously set falls back to the user's
+  own config.
 - Switching modes leaves existing keys and logins on the home volume.
 - Git settings on `/_admin` are read-only.
 

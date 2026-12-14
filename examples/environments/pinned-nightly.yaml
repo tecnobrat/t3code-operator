@@ -7,4 +7,4 @@ metadata:
 spec:
   owner: alice@example.com
   channel: nightly
-  version: 0.1.14-nightly.20261201.5564
+  version: 0.1.17-nightly.20261214.6214

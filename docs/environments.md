@@ -73,8 +73,8 @@ Then add coding agents from T3 Code's provider settings. Their logins persist on
 | Pin one release | `version: 0.1.13` with the matching channel | [`pinned-nightly.yaml`](../examples/environments/pinned-nightly.yaml) |
 | Run your own image | `image: registry.example.com/t3-env:custom` | — |
 
-Without `version`, the environment restarts onto each new release of its channel within
-`--image-refresh-interval`. Remove `version` to follow the newest release again.
+Without `version`, the environment restarts onto each new release of its channel after the operator's next image
+refresh (every `--image-refresh-interval`). Remove `version` to follow the newest release again.
 
 A custom `image` must be built `FROM` the environment image, because both containers run binaries it provides. It
 can't be combined with `version`. See [Architecture](architecture.md#how-environments-follow-a-channel) for how
@@ -121,8 +121,8 @@ kubectl delete namespace t3code-env-alice
 kubectl get t3env alice -o jsonpath='{.status}'
 ```
 
-The `Ready` condition explains what the environment is waiting for, and `status.image` shows the exact digest it
-runs. See the [status reference](reference/t3environment.md#status).
+The `Ready` condition explains what the environment is waiting for, and `status.image` shows the image it runs,
+pinned by digest unless it comes from `spec.image`. See the [status reference](reference/t3environment.md#status).
 
 See also: [`T3Environment` reference](reference/t3environment.md) · [Git and GitHub](git-and-github.md) ·
 [MCP servers and connectors](mcp-and-connectors.md)

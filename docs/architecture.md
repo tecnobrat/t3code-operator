@@ -53,7 +53,7 @@ with build provenance attestations.
 
 | Image | Tagged with | Published when |
 |---|---|---|
-| `ghcr.io/tecnobrat/t3code-operator/operator` | Operator version (`0.1.5`, `0.1`, `latest`) | An operator [release](https://github.com/tecnobrat/t3code-operator/releases) |
+| `ghcr.io/tecnobrat/t3code-operator/operator` | Operator version (`<major>.<minor>.<patch>`, `<major>.<minor>`, `latest`) | An operator [release](https://github.com/tecnobrat/t3code-operator/releases) |
 | `ghcr.io/tecnobrat/t3code-operator/environment` | T3 Code version (`0.1.13`, `latest`) | A new stable T3 Code release |
 | `ghcr.io/tecnobrat/t3code-operator/environment-nightly` | T3 Code version (`0.1.14-nightly.20261201.5564`, `latest`) | A new nightly T3 Code release |
 
@@ -70,8 +70,12 @@ Each environment picks an image in this order:
    `spec.version`.
 3. The channel's image as configured, `latest` by default.
 
-Every `--image-refresh-interval` (5 minutes by default), the operator resolves each tag to a digest and runs the pod
-on that digest. When a tag moves, such as `latest` after a new T3 Code release, the environment restarts onto the new
-build. `status.image` shows the digest each environment runs.
+For the second and third, the operator resolves the tag to a digest every `--image-refresh-interval` (5 minutes by
+default) and runs the pod on that digest. When a tag moves, such as `latest` after a new T3 Code release, the
+environment restarts onto the new build on the next successful lookup. If the registry can't be reached, the
+environment keeps the digest it already runs.
+
+`spec.image` is never resolved or refreshed, and `--image-refresh-interval=0` turns resolution off. `status.image`
+shows the image reference each environment runs, pinned by digest when the operator resolved it.
 
 See also: [Environments](environments.md) · [`T3Environment` reference](reference/t3environment.md)

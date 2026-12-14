@@ -5,20 +5,42 @@ Install the operator with kustomize, using a release as the base and patching in
 ## Before you start
 
 - Kubernetes with a default StorageClass, or a StorageClass you name per environment.
-- [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs and a Gateway for the environment routes.
+- [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs and a Gateway for the environment routes. See
+  [Prepare the Gateway](#prepare-the-gateway).
 - A CNI that enforces NetworkPolicy. Without it, environment pods are reachable from anywhere in the cluster.
 - An [authentication](authentication.md) setup: native OIDC, or an authenticator that sets trusted identity headers.
 - Traefik CRDs, only if you use `--traefik-forward-auth-url`.
 
+## Prepare the Gateway
+
+Environment routes live in each `t3code-env-<name>` namespace, and the web admin route in `t3code-operator`. Gateway
+listeners only accept routes from their own namespace by default, so allow these with `allowedRoutes`:
+
+```yaml
+listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: "*.t3.example.com"
+    allowedRoutes:
+      namespaces:
+        from: All # or Selector, matching t3code-operator and the t3code-env-* namespaces
+```
+
+You also need DNS and a TLS certificate covering `*<hostname-suffix>` and the web admin's hostname.
+
 ## Install
 
-Each [release](https://github.com/tecnobrat/t3code-operator/releases) ships the namespace, CRD, RBAC and operator,
-pinned to that release's operator image. Use it as a kustomize base:
+Use the operator's `deploy/` directory at a [release](https://github.com/tecnobrat/t3code-operator/releases) tag as a
+kustomize base:
 
 ```yaml
 resources:
   - https://github.com/tecnobrat/t3code-operator//deploy?ref=v0.1.5 # x-release-please-version
 ```
+
+Each release also attaches an `install.yaml` with the same namespace, CRD, RBAC and operator, pinned to that release's
+operator image, if you'd rather apply plain manifests.
 
 The base contains placeholder values that every install overrides:
 
@@ -62,7 +84,10 @@ See the [operator flag reference](reference/operator-flags.md) for everything el
 
 The base includes the web admin's own HTTPRoute (`t3code-operator-web`) and a NetworkPolicy that only admits your
 gateway's namespace to it. Patch both to match your Gateway, as the
-[quickstart overlay](../examples/quickstart/kustomization.yaml) does. `GET /healthz` on that route stays
+[quickstart overlay](../examples/quickstart/kustomization.yaml) does.
+
+The NetworkPolicy must admit the namespace your gateway's **proxy pods** run in, which isn't always the namespace of
+the Gateway resource. Likewise, set `--ingress-namespace` for environments when the two differ. `GET /healthz` on that route stays
 unauthenticated so the gateway can health-check it.
 
 The web admin trusts its identity headers in header mode, so it must only be reachable through your authenticating
@@ -70,12 +95,23 @@ gateway. See [Security model](security.md).
 
 ## Private registries
 
-To pull environment images from a private mirror, point `--environment-image` and `--environment-nightly-image` at it
-and set `--image-pull-secret` to a pull secret name. The operator copies nothing for you: the secret must exist in each
-environment namespace.
+To use a private mirror, rewrite the environment images with a kustomize `images` entry. The base passes them to the
+operator through the `ENVIRONMENT_IMAGE` and `NIGHTLY_ENVIRONMENT_IMAGE` env vars, which kustomize updates:
 
-The operator resolves image tags to digests itself. It reads registry credentials from the Docker config at
-`$DOCKER_CONFIG`, and looks up anonymously without one.
+```yaml
+images:
+  - name: ghcr.io/tecnobrat/t3code-operator/environment
+    newName: registry.example.com/t3code/environment
+  - name: ghcr.io/tecnobrat/t3code-operator/environment-nightly
+    newName: registry.example.com/t3code/environment-nightly
+```
+
+Two sets of credentials are involved:
+
+- **Environment pods** pull with `--image-pull-secret`. The operator copies nothing for you, so that Secret must exist
+  in each environment namespace.
+- **The operator** resolves tags to digests itself. Mount a Docker `config.json` into the operator container and set
+  `DOCKER_CONFIG` to its directory. Without one, lookups are anonymous.
 
 ## Upgrade
 

@@ -15,12 +15,12 @@ Both modes need the same two facts about each user:
 
 ## Identity headers
 
-The default (`--auth-mode=headers`). The operator and each `/_admin` sidecar trust two request headers:
+The default (`--auth-mode=headers`). The operator and each `/_admin` sidecar trust these request headers:
 
-| Flag | Default | Contains |
-|---|---|---|
-| `--user-header` | `X-Forwarded-User` | The username |
-| `--groups-header` | `X-Forwarded-Groups` | Groups, split on `--groups-separator` (`,`) |
+| Flag | Default | Contains | Used by |
+|---|---|---|---|
+| `--user-header` | `X-Forwarded-User` | The username | Web admin and `/_admin` |
+| `--groups-header` | `X-Forwarded-Groups` | Groups, split on `--groups-separator` (`,`) | Web admin only |
 
 Your auth layer must set these headers itself and strip any copies a client sends. Never expose the environment pods
 or the operator's web port without it. See [Security model](security.md).
@@ -33,25 +33,36 @@ or the operator's web port without it. See [Security model](security.md).
    and attaches it to `/_admin`.
 2. Creates the same Middleware for the web admin and attaches it to the `t3code-operator-web` route.
 
-Point both addresses at your auth service, such as oauth2-proxy or an identity provider's outpost, and make sure it
-returns `X-Forwarded-User` and `X-Forwarded-Groups`.
+Point both addresses at your auth service, such as oauth2-proxy or an identity provider's outpost. The headers it
+returns must match `--user-header` and `--groups-header` and the Middleware's `authResponseHeaders`. The example
+uses `X-Forwarded-User` and `X-Forwarded-Groups`. oauth2-proxy with `--set-xauthrequest` returns
+`X-Auth-Request-User` and `X-Auth-Request-Groups` instead, so change all three to match.
 
 ### AWS Application Load Balancer
 
-When an ALB authenticates with OIDC in front of the Gateway, use the identity header it sends and admit its subnets:
+An ALB that authenticates with OIDC sends the user's identity in `x-amzn-oidc-identity`:
 
 ```yaml
 - --user-header=x-amzn-oidc-identity
+```
+
+Use a header your setup derives from the ALB's claims instead if that doesn't match your owners. The ALB sends no
+groups header, so web admin access needs something that derives `--groups-header` from the `x-amzn-oidc-data` claims.
+
+If the ALB sends traffic straight to the pods (IP targets), admit its subnets:
+
+```yaml
 - --ingress-cidr=10.0.0.0/24
 - --ingress-cidr=10.0.1.0/24
 ```
 
-Use a header your setup derives from the ALB's claims instead if `x-amzn-oidc-identity` doesn't match your owners.
+Setting only CIDRs drops the default gateway namespace from the environment NetworkPolicy. If the ALB forwards to an
+in-cluster gateway instead, leave the CIDRs out and keep `--ingress-namespace` pointed at the gateway's namespace.
 
 ### Other authenticators
 
 Anything that sets trusted headers works. Change `--user-header` and `--groups-header` to match, for example
-`X-Auth-Request-User` and `X-Auth-Request-Groups` from oauth2-proxy, as the
+`X-Auth-Request-User` and `X-Auth-Request-Groups` from oauth2-proxy with `--set-xauthrequest`, as the
 [quickstart overlay](../examples/quickstart/kustomization.yaml) does.
 
 ## Native OpenID Connect
@@ -88,7 +99,7 @@ Create a Secret named `t3code-oidc` in the operator namespace, ideally from your
 | Key | Value |
 |---|---|
 | `client-secret` | The client secret from your provider |
-| `session-key` | Standard base64 text of 32 random bytes, independent of the client secret |
+| `session-key` | Standard base64 text of 32 random bytes, independent of the client secret. This text is the Secret's string value; if you write `data:` by hand, base64-encode it again. |
 
 ```sh
 kubectl -n t3code-operator create secret generic t3code-oidc \

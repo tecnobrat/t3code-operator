@@ -1,5 +1,5 @@
 ---
-# A typical environment: commit identity, the GitHub CLI login, and a little more CPU and memory than the default.
+# A typical environment: commit identity, the GitHub CLI login, a larger home volume and explicit resources.
 apiVersion: t3code.tecnobrat.com/v1alpha1
 kind: T3Environment
 metadata:
