@@ -6,12 +6,19 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -63,9 +70,42 @@ func (c *cidrsFlag) Set(v string) error {
 	return nil
 }
 
+var mcpName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
+
+func parseMCPServers(values []string) (map[string]string, error) {
+	servers := make(map[string]string, len(values))
+	for _, v := range values {
+		name, endpoint, ok := strings.Cut(v, "=")
+		if !ok || !mcpName.MatchString(name) || name == "t3-code" || name == "t3-code-direct" {
+			return nil, errors.New("--mcp-server expects name=https://host/path with an unreserved T3 Code server name")
+		}
+		if _, exists := servers[name]; exists {
+			return nil, fmt.Errorf("duplicate --mcp-server name %q", name)
+		}
+		u, err := url.ParseRequestURI(endpoint)
+		if err != nil || !strings.HasPrefix(endpoint, "https://") || u.Hostname() == "" || u.User != nil ||
+			strings.ContainsAny(endpoint, " #{}\\") || utf8.RuneCountInString(endpoint) > 2048 {
+			return nil, fmt.Errorf("--mcp-server %q requires a valid HTTPS URL without credentials or fragments", name)
+		}
+		if port := u.Port(); port != "" {
+			if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+				return nil, fmt.Errorf("invalid port for --mcp-server %q", name)
+			}
+		}
+		servers[name] = endpoint
+	}
+	return servers, nil
+}
+
 func parseOptions(args []string, getenv func(string) string) (options, error) {
 	o := options{env: environment.Config{RouteAnnotations: map[string]string{}}}
 	fs := flag.NewFlagSet("t3code-operator", flag.ContinueOnError)
+	// Validate after parsing so flag errors never echo a URL containing credentials.
+	var servers []string
+	fs.Func("mcp-server", "name=https://host/path MCP server managed in every environment, repeatable", func(v string) error {
+		servers = append(servers, v)
+		return nil
+	})
 	fs.StringVar(&o.env.DefaultImage, "environment-image", imageRepository+"environment:latest", "Environment image for the latest channel; spec.version replaces its tag")
 	fs.StringVar(&o.env.NightlyImage, "environment-nightly-image", imageRepository+"environment-nightly:latest", "Environment image for the nightly channel; spec.version replaces its tag")
 	fs.StringVar(&o.env.HostnameSuffix, "hostname-suffix", "", "Appended to the environment name to form its hostname, e.g. .t3.example.com")
@@ -89,7 +129,9 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 		return o, err
 	}
 
-	errs := []error{o.env.Validate()}
+	var err error
+	o.env.MCPServers, err = parseMCPServers(servers)
+	errs := []error{o.env.Validate(), err}
 	if o.adminGroup == "" {
 		errs = append(errs, errors.New("--admin-group or ADMIN_GROUP is required"))
 	}
@@ -146,6 +188,9 @@ func main() {
 	}
 
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+		Cache: cache.Options{ByObject: map[client.Object]cache.ByObject{
+			&corev1.ConfigMap{}: {Field: fields.OneTermEqualSelector("metadata.name", environment.PolicyName)},
+		}},
 		Scheme:                 controller.NewScheme(),
 		Metrics:                metricsserver.Options{BindAddress: o.metricsAddr},
 		HealthProbeBindAddress: o.probeAddr,

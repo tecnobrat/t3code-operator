@@ -12,6 +12,7 @@ type Config struct {
 	GatewayName      string
 	GatewayNamespace string
 	ImagePullSecret  string
+	MCPServers       map[string]string
 
 	// UserHeader and GroupsHeader name the identity headers the auth layer in front of the gateway sets.
 	UserHeader   string

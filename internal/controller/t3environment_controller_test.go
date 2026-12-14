@@ -550,7 +550,9 @@ func TestWebAdminCreatesReconciledEnvironment(t *testing.T) {
 
 func TestReconcileUnchangedEnvironmentSendsNoUpdates(t *testing.T) {
 	ctx := context.Background()
-	createEnvironment(t, "steady")
+	createEnvironment(t, "steady", func(e *t3codev1alpha1.T3Environment) {
+		e.Spec.MCPServers = map[string]t3codev1alpha1.MCPServer{"steady": {URL: "https://mcp.test"}}
+	})
 	waitForDeployment(t, "t3code-env-steady")
 	expectReady(t, "steady", metav1.ConditionFalse, "Progressing")
 

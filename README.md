@@ -139,6 +139,42 @@ persist on the home volume.
 - `spec.image` replaces the channel's image entirely and is used as given; it must be built from the environment
   image, and it cannot be combined with `spec.version`.
 
+### Manage MCP servers in Git
+
+Add a repeatable argument to the operator Deployment to give every environment a shared server.
+
+```yaml
+- --mcp-server=litellm=https://litellm.example.com/mcp
+```
+
+Engineers can add servers in their own `T3Environment`. With the flag above, Alice gets both `litellm` and `team`.
+
+```yaml
+apiVersion: t3code.tecnobrat.com/v1alpha1
+kind: T3Environment
+metadata:
+  name: alice
+spec:
+  mcpServers:
+    team:
+      url: https://team.example.com/mcp
+```
+
+Use HTTPS URLs without credentials. Never put tokens in the URL or its query string. Each user signs in through
+[T3 Code](https://t3.codes/docs/tools), which stores OAuth grants on the home volume and shares them across
+supported agents in that environment. Changing a server's name or URL can require signing in again.
+
+Names start with a lowercase letter and can contain up to 48 lowercase letters, digits, hyphens or underscores.
+`t3-code` and `t3-code-direct` are reserved. An environment can add up to 64 servers. If a name also appears in
+the operator flags, the operator URL wins and the `MCPServerConflict` status condition lists the entries to rename.
+
+With any managed servers, the operator enables T3 Code's Labs MCP gateway and locks each named entry using
+[managed policy](https://t3.codes/docs/managed-policy). Users can still add other servers in Settings → Tools.
+The `t3code-policy` ConfigMap mounts read-only at `/etc/t3code/policy.json` in the T3 container. Changes to the
+effective policy restart that environment. Removing the last managed server removes the policy and restores the
+user's own settings. Check that pinned and custom images support these policy settings before rollout, since
+T3 Code can refuse to start on an unknown setting.
+
 ## Configuration
 
 Operator flags:
@@ -155,6 +191,7 @@ Operator flags:
 | `--ingress-cidr` | none | CIDR allowed to reach environment pods, such as a load balancer subnet. Repeatable. If only CIDRs are set, the namespace default is dropped. |
 | `--traefik-forward-auth-url` | off | Create a Traefik forwardAuth Middleware per environment that calls this address, and attach it to `/_admin` |
 | `--route-annotation key=value` | none | Annotation added to every environment HTTPRoute. `{url}` expands to the environment URL. Repeatable. |
+| `--mcp-server name=https://host/path` | none | [Managed MCP server](#manage-mcp-servers-in-git) for every environment. Repeatable with distinct names. |
 | `--environment-image`, `--environment-nightly-image` | `environment:latest`, `environment-nightly:latest` on GHCR | Environment images for the `latest` and `nightly` channels. `spec.version` replaces their tag. |
 | `--image-refresh-interval` | `5m` | How often the operator looks up the digest behind each environment's image tag and rolls it onto a new build. Registry credentials come from the Docker config at `$DOCKER_CONFIG`; without one, lookups are anonymous. `0` runs tags as they are, so environments only update when their pods restart. |
 | `--image-pull-secret` | none | Pull secret for environment pods |
