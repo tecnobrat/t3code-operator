@@ -51,16 +51,9 @@ wait_for = ["lint:go"]
 run = "yamllint --strict ."
 
 ["lint:actions"]
-description = "Lint GitHub Actions workflows and test the Codex review check"
+description = "Lint GitHub Actions workflows and embedded shell"
 wait_for = ["lint:yaml"]
-run = [
-  "actionlint -color",
-  "python -B -m unittest discover -s .github/scripts",
-]
-
-["review:codex"]
-description = "Wait for Codex to review the pull request head commit"
-run = "python -u .github/scripts/codex_review.py"
+run = "actionlint -color"
 
 ["lint:shell"]
 description = "Lint repository shell scripts"

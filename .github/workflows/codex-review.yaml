@@ -12,24 +12,136 @@ permissions:
 jobs:
   review:
     name: Codex review
-    # Automatic review is enabled for the repository owner's PRs.
-    if: github.event.pull_request.draft == false && github.event.pull_request.user.login == github.repository_owner
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
       group: ${{ github.workflow }}-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
-        with:
-          cache_save: false
-          install_args: python
-      - name: Wait for Codex to review the head commit
+      - name: Wait for the Codex verdict
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: mise run --skip-tools review:codex
+          REVIEWER: chatgpt-codex-connector[bot]
+          PR: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          TIMEOUT_MINUTES: 15
+          SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_AT: ${{ github.event.pull_request.updated_at }}
+        run: |
+          # The default shell is `bash -e`, which set -o cannot undo. A poll
+          # that dies on one transient API failure is worse than one that
+          # retries, so errexit is turned off explicitly.
+          set +e
+          set -uo pipefail
+
+          # The boundary comes from the event payload, not the clock, so a rerun
+          # or queued start still recognises a 👍 that landed in between.
+          TRIGGERED=$(date -u -d "$EVENT_AT" +%s)
+          export SHA
+
+          # Codex only ever reviews tecnobrat's PRs. On anyone else's it emits
+          # nothing whatsoever — no reaction, no review, ever — so there is no
+          # verdict to wait for. Pass the check immediately on those PRs.
+          if [ "$PR_AUTHOR" != tecnobrat ]; then
+            echo "PR #$PR is authored by $PR_AUTHOR, whose PRs Codex never reviews."
+            echo "Nothing to wait for; passing the check."
+            exit 0
+          fi
+
+          # gh rejects --slurp with --jq, so paginated results are aggregated here.
+          # Prints Status@sha7 per "| kind | **Status** | `sha7` |" row; \u0060 is a backtick.
+          summary() {
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+              --jq '.[] | select(.user.login == env.REVIEWER
+                                 and (.body | contains("<!-- codex-pull-request-review-summary -->")))
+                    | .body | split("\n")[] | split("|")
+                    | select(length > 4 and (.[3] | test("\u0060[0-9a-f]{7,}\u0060")))
+                    | "\(.[2] | capture("\\*\\*(?<s>[^*]+)\\*\\*").s | gsub(" "; "_"))@\(.[3] | capture("\u0060(?<c>[0-9a-f]+)\u0060").c)"' \
+              | tr '\n' ' '
+          }
+
+          reviewed() {
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" --paginate \
+              --jq '[.[] | select(.user.login == env.REVIEWER and .commit_id == env.SHA)] | length' \
+              | awk '{s+=$1} END{print s+0}'
+          }
+
+          reactions() {
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/reactions" --paginate \
+              --jq '[.[] | select(.user.login == env.REVIEWER)
+                     | "\(.content)@\(.created_at | fromdateiso8601)"] | join(" ")' \
+              | tr '\n' ' '
+          }
+
+          # Summary rows name their commit, so rows for older commits are ignored.
+          # A 👍 has none, and Codex clears it when a review starts rather than on
+          # push, so only a 👍 newer than the push counts.
+          POLL=20
+          deadline=$(( (TIMEOUT_MINUTES - 1) * 60 ))
+
+          echo "Waiting on $REVIEWER for $SHA (PR #$PR)."
+          echo "Checking every ${POLL}s within a ${TIMEOUT_MINUTES}m job budget."
+          echo "The Codex summary comment marking this commit Completed clears"
+          echo "the gate; so does a review on it, or a 👍 newer than the push."
+
+          while :; do
+            mine=""
+            others=""
+            for row in $(summary); do
+              if [ "${SHA#"${row#*@}"}" != "$SHA" ]; then
+                mine="$mine ${row%@*}"
+              else
+                others="$others $row"
+              fi
+            done
+            mine=${mine# }
+
+            if [ -n "$mine" ] && ! grep -qvx Completed < <(tr ' ' '\n' <<<"$mine"); then
+              echo "Codex summary marks ${SHA:0:7} Completed after ${SECONDS}s."
+              exit 0
+            fi
+
+            count=$(reviewed)
+            if [ "$count" -gt 0 ]; then
+              echo "Review posted after ${SECONDS}s."
+              exit 0
+            fi
+
+            eyes=no
+            ack=none
+            for r in $(reactions); do
+              case "${r%@*}" in
+                eyes) eyes=yes ;;
+                +1)
+                  if [ "${r#*@}" -gt "$TRIGGERED" ]; then ack=fresh; else ack=stale; fi
+                  ;;
+              esac
+            done
+
+            if [ "$ack" = fresh ]; then
+              echo "Finished with no comments after ${SECONDS}s."
+              exit 0
+            fi
+
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::No verdict from $REVIEWER before the job timeout margin."
+              exit 1
+            fi
+
+            if [ -n "$mine" ]; then
+              note="summary for ${SHA:0:7}: $mine"
+            elif [ -n "$others" ]; then
+              note="summary still on another commit:${others}"
+            elif [ "$eyes" = yes ]; then
+              note="👀 Codex is reviewing"
+            elif [ "$ack" = stale ]; then
+              note="👍 predates this push, so it is the previous commit's verdict"
+            else
+              note="no signal from Codex yet"
+            fi
+            printf '[%4ds] reviews=%s eyes=%s +1=%s %s\n' \
+              "$SECONDS" "$count" "$eyes" "$ack" "$note"
+
+            sleep "$POLL"
+          done
