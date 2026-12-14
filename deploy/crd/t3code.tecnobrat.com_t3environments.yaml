@@ -70,6 +70,71 @@ spec:
                   name the user sets in T3 Code's own settings takes precedence.
                 maxLength: 64
                 type: string
+              git:
+                description: Git configures commit identity and GitHub access at environment
+                  startup.
+                properties:
+                  email:
+                    type: string
+                  github:
+                    properties:
+                      auth:
+                        description: Auth defaults to gh on a fresh home. Omit it
+                          to preserve an existing user's setup.
+                        enum:
+                        - gh
+                        - token
+                        - ssh
+                        - generateSSH
+                        - none
+                        type: string
+                      sshKeySecretRef:
+                        description: GitSecretRef selects one key in a Secret in the
+                          environment's namespace.
+                        properties:
+                          key:
+                            maxLength: 253
+                            pattern: ^[-._a-zA-Z0-9]+$
+                            type: string
+                            x-kubernetes-validations:
+                            - message: invalid Secret key
+                              rule: self != '.' && !self.startsWith('..')
+                          name:
+                            maxLength: 253
+                            pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                            type: string
+                        required:
+                        - key
+                        - name
+                        type: object
+                      tokenSecretRef:
+                        description: GitSecretRef selects one key in a Secret in the
+                          environment's namespace.
+                        properties:
+                          key:
+                            maxLength: 253
+                            pattern: ^[-._a-zA-Z0-9]+$
+                            type: string
+                            x-kubernetes-validations:
+                            - message: invalid Secret key
+                              rule: self != '.' && !self.startsWith('..')
+                          name:
+                            maxLength: 253
+                            pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                            type: string
+                        required:
+                        - key
+                        - name
+                        type: object
+                    type: object
+                    x-kubernetes-validations:
+                    - message: tokenSecretRef is required only for token auth
+                      rule: (has(self.auth) && self.auth == 'token') == has(self.tokenSecretRef)
+                    - message: sshKeySecretRef is required only for ssh auth
+                      rule: (has(self.auth) && self.auth == 'ssh') == has(self.sshKeySecretRef)
+                  name:
+                    type: string
+                type: object
               image:
                 description: |-
                   Image replaces the channel's image entirely and is used as given. It must be built from the default image,

@@ -100,7 +100,7 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 	}
 
 	// Explicit API server defaults keep CreateOrUpdate from seeing a difference, and updating, on every reconcile.
-	return corev1.PodSpec{
+	pod := corev1.PodSpec{
 		Hostname:                      env.Name,
 		RestartPolicy:                 corev1.RestartPolicyAlways,
 		DNSPolicy:                     corev1.DNSClusterFirst,
@@ -173,6 +173,49 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 			},
 		}},
 	}
+	configureGit(&pod, env, cfg)
+	return pod
+}
+
+func configureGit(pod *corev1.PodSpec, env *t3codev1alpha1.T3Environment, cfg Config) {
+	git := env.Spec.Git
+	main := &pod.Containers[0]
+	// Kubelet expands $(VAR) in literal environment values, including user-supplied names.
+	add := func(name, value string) {
+		if value != "" {
+			main.Env = append(main.Env, corev1.EnvVar{Name: name, Value: strings.ReplaceAll(value, "$", "$$")})
+		}
+	}
+	add("T3CODE_GIT_NAME", git.Name)
+	add("T3CODE_GIT_EMAIL", git.Email)
+	add("T3CODE_GIT_AUTH", git.GitHub.Auth)
+	if git.GitHub.Auth == "generateSSH" {
+		add("T3CODE_GIT_KEY_COMMENT", Owner(env)+"@"+Hostname(env, cfg))
+	}
+
+	ref, file := git.GitHub.TokenSecretRef, "token"
+	if git.GitHub.Auth == "ssh" {
+		ref, file = git.GitHub.SSHKeySecretRef, "identity"
+	}
+	if ref == nil {
+		return
+	}
+	const volume = "github-credentials"
+	pod.Volumes = append(pod.Volumes, corev1.Volume{
+		Name: volume,
+		VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
+			SecretName:  ref.Name,
+			DefaultMode: ptr.To(int32(0o440)),
+			Items:       []corev1.KeyToPath{{Key: ref.Key, Path: file}},
+		}},
+	})
+	mount := corev1.VolumeMount{Name: volume, MountPath: "/run/t3code-git", ReadOnly: true}
+	if git.GitHub.Auth == "ssh" {
+		// Pin the private key to the public key derived at startup until the next rollout.
+		mount.SubPath = file
+		mount.MountPath += "/" + file
+	}
+	main.VolumeMounts = append(main.VolumeMounts, mount)
 }
 
 func readinessProbe(handler corev1.ProbeHandler) *corev1.Probe {

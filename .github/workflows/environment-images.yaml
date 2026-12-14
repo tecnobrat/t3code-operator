@@ -10,6 +10,8 @@ on:
     paths:
       - "images/environment/**"
       - "cmd/admin/**"
+      - "cmd/git-setup/**"
+      - "internal/gitconfig/**"
       - "internal/admin/**"
       - "internal/ui/**"
       - "go.mod"

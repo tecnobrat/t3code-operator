@@ -4,10 +4,7 @@
 <nav class="sidenav" aria-label="Settings">
 <p>T3 Code</p>
 <a href="#devices">Paired devices</a>
-<p>Git</p>
-{{if .GitError}}<a href="#git">Git settings</a>{{else}}<a href="#git-identity">Git identity</a>
-<a href="#github-access">GitHub access</a>
-<a href="#ssh-key">SSH key</a>{{end}}
+<a href="#git">Git</a>
 </nav>
 <div>
 <section class="setting" id="devices">
@@ -45,65 +42,45 @@
 {{end}}
 </div>
 </section>
-{{if .GitError}}
 <section class="setting" id="git">
 <header>
 <h2>Git</h2>
-</header>
-<p class="callout error">Could not read the git settings or SSH key. The error was logged by the admin container; fix ~/.gitconfig, ~/.config/t3code/gitconfig, or ~/.ssh/id_ed25519 from a terminal.</p>
-</section>
-{{else}}
-<section class="setting" id="git-identity">
-<header>
-<h2>Git identity</h2>
-<p>The name and email recorded on your commits.</p>
-</header>
-<form class="stack" method="post" action="{{.BasePath}}/git/identity">
-<div class="fields">
-<label class="field">Name <input name="name" value="{{.Git.Name}}" autocomplete="name"></label>
-<label class="field">Email <input type="email" name="email" value="{{.Git.Email}}" autocomplete="email"></label>
-</div>
-<div class="actions"><button type="submit">Save identity</button></div>
-</form>
-</section>
-<section class="setting" id="github-access">
-<header>
-<h2>GitHub access</h2>
-<p>How git authenticates when you push to or pull from GitHub.</p>
-</header>
-<form class="stack" method="post" action="{{.BasePath}}/git/auth">
-<fieldset class="options">
-<label class="option"><input type="radio" name="auth" value=""{{if eq .Git.Auth ""}} checked{{end}}><span><strong>Not configured</strong><small>Git uses whatever your own config sets up.</small></span></label>
-<label class="option"><input type="radio" name="auth" value="ssh"{{if eq .Git.Auth "ssh"}} checked{{end}}><span><strong>SSH key</strong><small>https://github.com/ remotes are rewritten to SSH and use the key below.</small></span></label>
-<label class="option"><input type="radio" name="auth" value="https"{{if eq .Git.Auth "https"}} checked{{end}}><span><strong>HTTPS through the GitHub CLI</strong><small>Git asks <code>gh</code> for credentials.</small></span></label>
-</fieldset>
-{{if .Git.AuthOverridden}}<p class="callout warn">Your own git config overrides this: GitHub remotes resolve to <code>{{.Git.GitHubURL}}</code>.</p>{{end}}
-{{if eq .Git.Auth "https"}}<p class="muted">Sign in by running <code>gh auth login</code> in a T3 Code terminal.</p>{{end}}
-<div class="actions"><button type="submit">Save access</button></div>
-</form>
-</section>
-<section class="setting" id="ssh-key">
-<header>
-<h2>SSH key</h2>
-<p>The key at ~/.ssh/id_ed25519 in this environment.</p>
+{{if not .GitError}}
+{{with .Git.Name}}<p>{{.}}</p>{{end}}
+{{with .Git.Email}}<p>{{.}}</p>{{end}}
+{{end}}
 </header>
 <div class="stack">
+{{if .GitError}}
+<p class="callout error">Could not read the git settings or SSH key. Check your Git configuration in a terminal.</p>
+{{else}}
+{{if eq .Git.Auth "gh"}}
+{{if .GitHubSignedIn}}
+<p>Signed in to GitHub through the GitHub CLI.</p>
+{{else}}
+<p>Could not verify your GitHub login. To sign in, run this in a T3 Code terminal.</p>
+<code>gh auth login --hostname github.com --git-protocol https --web</code>
+{{end}}
+{{else if eq .Git.Auth "token"}}
+<p>GitHub access uses a token supplied by the environment.</p>
+{{else if or (eq .Git.Auth "ssh") (eq .Git.Auth "generateSSH")}}
 {{if .Git.PublicKey}}
-{{if .Git.KeyInsecure}}<p class="callout warn">~/.ssh/id_ed25519 is readable by other users, so ssh will refuse to use it. Run <code>chmod 600 ~/.ssh/id_ed25519</code> in a T3 Code terminal.</p>{{end}}
-<p>Add this public key to <a href="https://github.com/settings/ssh/new">your GitHub account</a>.</p>
+{{if .Git.KeyInsecure}}<p class="callout warn">Run <code>chmod 600 ~/.ssh/id_ed25519</code> in a terminal before using this key.</p>{{end}}
+<p>Add this public key to <a href="https://github.com/settings/ssh/new">your GitHub account</a> to use Git over SSH.</p>
 <div class="copy">
 <input readonly value="{{.Git.PublicKey}}" aria-label="SSH public key" onfocus="this.select()">
 <button type="button" data-copy>Copy</button>
 </div>
 {{else}}
-<div class="empty">
-<p>There is no SSH key yet. Generate one, then add its public key to GitHub.</p>
-<form method="post" action="{{.BasePath}}/git/ssh-key"><button type="submit">Generate key</button></form>
-</div>
+<p>No SSH public key available. Check your SSH configuration in a terminal.</p>
+{{end}}
+{{else}}
+<p>Manage Git authentication in your terminal.</p>
+{{end}}
+{{if .Git.AuthOverridden}}<p class="callout warn">Your Git configuration redirects GitHub remotes to a different URL.</p>{{end}}
 {{end}}
 </div>
 </section>
-{{end}}
 </div>
 </div>
 {{template "foot"}}

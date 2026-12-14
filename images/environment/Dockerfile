@@ -7,13 +7,16 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
+COPY cmd/git-setup/ cmd/git-setup/
+COPY internal/gitconfig/ internal/gitconfig/
 COPY cmd/admin/ cmd/admin/
 COPY internal/admin/ internal/admin/
 COPY internal/ui/ internal/ui/
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod \
   --mount=type=cache,target=/root/.cache/go-build \
-  CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/t3code-admin ./cmd/admin
+  CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/t3code-admin ./cmd/admin \
+  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/git-setup ./cmd/git-setup
 
 FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS base
 
@@ -27,6 +30,8 @@ RUN apt-get update \
     build-essential ca-certificates curl git jq less openssh-client procps unzip vim-tiny xz-utils \
   && rm -rf /var/lib/apt/lists/*
 
+COPY --chmod=0755 images/environment/gh.sh /usr/local/bin/gh
+COPY --chmod=0644 images/environment/github.conf /etc/ssh/ssh_config.d/10-t3code.conf
 ARG TARGETARCH
 RUN set -eux; \
   archive="gh_${GH_VERSION}_linux_${TARGETARCH}.tar.gz"; \
@@ -79,7 +84,7 @@ RUN set -eux; \
   curl -fsSL --retry 5 --retry-all-errors "https://raw.githubusercontent.com/pingdotgg/t3code/v${T3CODE_VERSION}/LICENSE" -o /opt/t3/LICENSE; \
   t3 --version
 
-COPY --from=admin-builder /out/t3code-admin /usr/local/bin/t3code-admin
+COPY --from=admin-builder /out/ /usr/local/bin/
 
 ENV HOME=/home/node \
   PATH=/home/node/.local/bin:/home/node/.local/share/mise/shims:$PATH

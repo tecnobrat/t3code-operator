@@ -17,6 +17,10 @@ const (
 
 // +kubebuilder:validation:XValidation:rule="!has(self.image) || !has(self.version)",message="set image or version, not both"
 type T3EnvironmentSpec struct {
+	// Git configures commit identity and GitHub access at environment startup.
+	// +optional
+	Git GitSpec `json:"git,omitzero"`
+
 	// Channel selects the stable (latest) or nightly T3 Code environment image.
 	// +kubebuilder:default=latest
 	// +optional
@@ -62,6 +66,39 @@ type T3EnvironmentSpec struct {
 	// +kubebuilder:validation:XValidation:rule="!has(self.requests) || !has(self.limits) || !('memory' in self.requests) || !('memory' in self.limits) || !quantity(string(self.requests['memory'])).isGreaterThan(quantity(string(self.limits['memory'])))",message="memory request must not exceed the memory limit"
 	// +optional
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
+}
+
+type GitSpec struct {
+	// +optional
+	Name string `json:"name,omitempty"`
+	// +optional
+	Email string `json:"email,omitempty"`
+	// +optional
+	GitHub GitHubSpec `json:"github,omitzero"`
+}
+
+// +kubebuilder:validation:XValidation:rule="(has(self.auth) && self.auth == 'token') == has(self.tokenSecretRef)",message="tokenSecretRef is required only for token auth"
+// +kubebuilder:validation:XValidation:rule="(has(self.auth) && self.auth == 'ssh') == has(self.sshKeySecretRef)",message="sshKeySecretRef is required only for ssh auth"
+type GitHubSpec struct {
+	// Auth defaults to gh on a fresh home. Omit it to preserve an existing user's setup.
+	// +kubebuilder:validation:Enum=gh;token;ssh;generateSSH;none
+	// +optional
+	Auth string `json:"auth,omitempty"`
+	// +optional
+	TokenSecretRef *GitSecretRef `json:"tokenSecretRef,omitempty"`
+	// +optional
+	SSHKeySecretRef *GitSecretRef `json:"sshKeySecretRef,omitempty"`
+}
+
+// GitSecretRef selects one key in a Secret in the environment's namespace.
+type GitSecretRef struct {
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
+	Name string `json:"name"`
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[-._a-zA-Z0-9]+$`
+	// +kubebuilder:validation:XValidation:rule="self != '.' && !self.startsWith('..')",message="invalid Secret key"
+	Key string `json:"key"`
 }
 
 type StorageSpec struct {
