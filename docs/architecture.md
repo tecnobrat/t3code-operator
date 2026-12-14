@@ -57,9 +57,18 @@ with build provenance attestations.
 | `ghcr.io/tecnobrat/t3code-operator/environment` | T3 Code version (`0.1.13`, `latest`) | A new stable T3 Code release |
 | `ghcr.io/tecnobrat/t3code-operator/environment-nightly` | T3 Code version (`0.1.14-nightly.20261201.5564`, `latest`) | A new nightly T3 Code release |
 
-The environment image includes T3 Code, [mise](https://mise.jdx.dev), the GitHub CLI and common build tools. It does
-not include any coding agents. Users install and sign in to them from T3 Code's provider settings, and the logins
-persist on the home volume.
+### Why the environment image stays lean
+
+The image provides T3 Code, Git, the GitHub CLI, common build tools and [mise](https://mise.jdx.dev). We include
+mise so each project can choose its own runtimes and command-line tools. For example, two projects in the same
+environment can use different versions of Node.js, even though the base image already includes Node.js.
+
+Keeping those choices in each project's `mise.toml` lets teams share tool versions and upgrade on their own
+schedule. Users can [install tools](environments.md#install-development-tools) without waiting for an image
+rebuild. The shared image stays smaller and we maintain fewer runtime versions.
+
+Users install and sign in to coding agents from T3 Code's provider settings. The image ships without agents,
+and their logins persist on the home volume.
 
 ### How environments follow a channel
 

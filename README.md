@@ -8,6 +8,8 @@ at `https://<name><hostname-suffix>`.
 > "T3 Code" refers to their product; this repository only provides a way to run it on Kubernetes.
 
 - **One environment per user.** A namespace with a retained home volume, a T3 Code pod and an HTTPRoute.
+- **Choose your own toolchain.** Use [mise](docs/environments.md#install-development-tools) to install runtimes and
+  command-line tools and switch versions between projects. Your tools persist across image upgrades.
 - **Self-service device pairing.** Each environment has an owner-only admin page at `/_admin` for pairing links,
   QR codes and device revocation.
 - **Declarative or point-and-click.** Manage environments in Git, or create them from the operator's web admin.
