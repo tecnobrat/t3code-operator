@@ -54,11 +54,15 @@ func TestOwnerRequiresCurrentGrantForThisHost(t *testing.T) {
 		return res.Cookies()
 	}
 	request(h, "https://bob.example.org/_admin/", 400)
-	browser := request(h, root, 303)
+	request(h, root+"pair/status", 401)
+	request(h, root+"oauth/callback?code=valid", 400)
+	browser := request(h, root+"?pair=new", 303)
 	for _, code := range []string{"owner", "host", "expired", "redirect"} {
 		request(h, root+"oauth/callback?code="+url.QueryEscape(code), 403, browser...)
 	}
 	cookies := request(h, root+"oauth/callback?code=valid", 303, browser...)
 	request(h, root, 200, cookies...)
 	request(server.Handler(), root, 303, cookies...)
+	operator.Close()
+	request(h, root+"oauth/callback?code=valid", 502, browser...)
 }

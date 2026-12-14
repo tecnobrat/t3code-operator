@@ -45,3 +45,15 @@ func TestConfigValidateReportsEveryMissingFlag(t *testing.T) {
 		}
 	}
 }
+
+func TestOIDCRejectsForwardAuth(t *testing.T) {
+	cfg := validConfig()
+	cfg.OIDCURL = "https://operator.example.org"
+	if err := cfg.Validate(); err == nil {
+		t.Error("accepted OIDC with forwardAuth")
+	}
+	cfg.TraefikForwardAuthURL = ""
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}

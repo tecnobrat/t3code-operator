@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -49,8 +50,22 @@ func testProvider(t *testing.T) *httptest.Server {
 			return
 		}
 		claims := map[string]any{"sub": "123", "iss": issuer, "aud": "t3", "nonce": parts[0], "exp": time.Now().Add(time.Hour).Unix(), "user": "alice", "roles": []string{parts[2]}}
-		if parts[2] == "bad-audience" {
+		switch parts[2] {
+		case "bad-audience":
 			claims["aud"] = "other"
+		case "wrong-party":
+			claims["azp"] = "other"
+		case "missing-user":
+			delete(claims, "user")
+		case "invalid-groups":
+			claims["roles"] = adminGroup
+		case "unverified":
+			claims["email"] = "alice@example.org"
+			claims["email_verified"] = false
+		case "verified":
+			claims["email"] = "alice@example.org"
+			claims["email_verified"] = true
+			claims["exp"] = time.Now().Add(time.Minute).Unix()
 		}
 		token, err := jwt.Signed(signer).Claims(claims).Serialize()
 		if err != nil {
@@ -126,6 +141,9 @@ func TestAdminOIDC(t *testing.T) {
 	const base = "https://alice.example.org/_admin/"
 	oidcRequest(t, owner, base+"healthz", 200)
 	oidcRequest(t, web, operator.URL+"/healthz", 200)
+	oidcRequest(t, web, "https://wrong.example.org/", 400)
+	oidcRequest(t, web, operator.URL+"/oauth/redeem", 405)
+	oidcRequest(t, web, operator.URL+"/oauth/login?host="+strings.Repeat("a", 4096), 400)
 	oidcRequest(t, owner, base+"pair/status", 401)
 	begin := oidcRequest(t, owner, base+"?pair=new", 303)
 	loginURL := begin.Header().Get("Location")
@@ -147,6 +165,10 @@ func TestAdminOIDC(t *testing.T) {
 	callback("wrong", nonce, adminGroup, 400)
 	callback(state, "wrong", adminGroup, 401)
 	callback(state, nonce, "bad-audience", 401)
+	for _, role := range []string{"wrong-party", "missing-user", "invalid-groups"} {
+		callback(state, nonce, role, 403)
+	}
+	oidcRequest(t, web, cfg.RedirectURL+"?state="+state+"&code=invalid", 401, txn)
 	adminLogin := callback(state, nonce, adminGroup, 303)
 	opCookie := readCookie(t, adminLogin, adminCookie)
 	list := oidcRequest(t, web, operator.URL+"/", 200, opCookie)
@@ -193,7 +215,18 @@ func TestAdminOIDC(t *testing.T) {
 		t.Fatal(err)
 	}
 	stale := readCookie(t, expired, adminCookie)
-	oidcRequest(t, web, operator.URL+"/", 303, stale)
+	renew := oidcRequest(t, web, operator.URL+"/", 303, stale)
+	location, err = url.Parse(renew.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q = location.Query()
+	txn = readCookie(t, renew, loginCookie)
+	if q.Get("state") == state || q.Get("nonce") == nonce {
+		t.Fatal("renewal reused login transaction")
+	}
+	renewed := callback(q.Get("state"), q.Get("nonce"), "users", 303)
+	oidcRequest(t, web, operator.URL+"/", 403, readCookie(t, renewed, adminCookie))
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, operator.URL+"/new", http.NoBody)
 	req.AddCookie(stale)
@@ -228,5 +261,110 @@ func TestHandoffBinding(t *testing.T) {
 		if rec.Code != 403 {
 			t.Errorf("invalid handoff accepted for %s", tc.host)
 		}
+	}
+}
+
+func testOIDCConfig() OIDCConfig {
+	return OIDCConfig{
+		Issuer: "https://login.example.org", ClientID: "t3", ClientSecret: "secret", UsernameClaim: "email", GroupsClaim: "roles",
+		RedirectURL: "https://admin.example.org/oauth/callback", Duration: 15 * time.Minute,
+		SessionKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+	}
+}
+
+func TestOIDCRejectsInvalidConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		setting string
+		edit    func(*OIDCConfig)
+	}{
+		{"issuer", func(c *OIDCConfig) { c.Issuer = "http://login.example.org" }},
+		{"callback", func(c *OIDCConfig) { c.RedirectURL += "?next=external" }},
+		{"client", func(c *OIDCConfig) { c.ClientSecret = "" }},
+		{"session key", func(c *OIDCConfig) { c.SessionKey = base64.StdEncoding.EncodeToString(make([]byte, 16)) }},
+	} {
+		cfg := testOIDCConfig()
+		tc.edit(&cfg)
+		if _, err := NewOIDC(cfg, ".example.org", adminGroup); err == nil {
+			t.Errorf("accepted invalid %s", tc.setting)
+		}
+	}
+}
+
+func TestOIDCDiscoveryRejectsInsecureEndpointsAndRedirects(t *testing.T) {
+	mux := http.NewServeMux()
+	provider := httptest.NewTLSServer(mux)
+	defer provider.Close()
+	mux.HandleFunc("/insecure/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"issuer":                 provider.URL + "/insecure",
+			"authorization_endpoint": provider.URL + "/authorize",
+			"token_endpoint":         strings.Replace(provider.URL, "https:", "http:", 1) + "/token",
+			"jwks_uri":               provider.URL + "/keys",
+		})
+	})
+	mux.HandleFunc("/redirect/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/unexpected", http.StatusFound)
+	})
+	mux.HandleFunc("/unexpected", func(http.ResponseWriter, *http.Request) { t.Error("followed discovery redirect") })
+	for _, path := range []string{"/redirect", "/insecure"} {
+		cfg := testOIDCConfig()
+		cfg.Issuer = provider.URL + path
+		auth, err := NewOIDC(cfg, ".example.org", adminGroup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth.client.Transport = provider.Client().Transport
+		web := (&Server{OIDC: auth, AdminGroup: adminGroup}).Handler()
+		oidcRequest(t, web, auth.Origin()+"/", 503)
+	}
+}
+
+func TestOIDCEmailVerificationAndTokenLifetime(t *testing.T) {
+	provider := testProvider(t)
+	cfg := testOIDCConfig()
+	cfg.Issuer = provider.URL
+	auth, err := NewOIDC(cfg, ".example.org", adminGroup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth.client.Transport = provider.Client().Transport
+	web := (&Server{OIDC: auth, AdminGroup: adminGroup}).Handler()
+	for _, tc := range []struct {
+		role   string
+		status int
+	}{{"unverified", 403}, {"verified", 303}} {
+		begin := oidcRequest(t, web, auth.Origin()+"/", 303)
+		dest, err := url.Parse(begin.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := dest.Query()
+		code := q.Get("nonce") + "." + q.Get("code_challenge") + "." + tc.role
+		result := oidcRequest(t, web, cfg.RedirectURL+"?state="+q.Get("state")+"&code="+code, tc.status, readCookie(t, begin, loginCookie))
+		if tc.status == 303 && readCookie(t, result, adminCookie).Expires.After(time.Now().Add(time.Minute)) {
+			t.Error("session extends beyond token lifetime")
+		}
+	}
+}
+
+func TestHandoffCapacityAndExpiry(t *testing.T) {
+	h := handoffs{pending: map[string]handoff{}}
+	now := time.Now()
+	for i := range 4096 {
+		h.pending[strconv.Itoa(i)] = handoff{deadline: now.Add(time.Minute)}
+	}
+	if h.issue(session.Grant{}, "challenge") != "" {
+		t.Fatal("exceeded pending login limit")
+	}
+	h.pending["0"] = handoff{deadline: now.Add(-time.Minute)}
+	if h.issue(session.Grant{}, "challenge") == "" {
+		t.Fatal("expired login did not release capacity")
+	}
+	req := httptest.NewRequest(http.MethodPost, "/oauth/redeem", strings.NewReader("code="+strings.Repeat("a", 4096)))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.redeem(rec, req)
+	if rec.Code != 400 {
+		t.Errorf("oversized redemption returned %d", rec.Code)
 	}
 }

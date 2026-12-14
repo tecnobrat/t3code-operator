@@ -34,8 +34,16 @@ func TestCookieIsolation(t *testing.T) {
 	defer res.Body.Close()
 	req := httptest.NewRequest(http.MethodGet, "https://operator.example.org/", http.NoBody)
 	cookie := res.Cookies()[0]
-	req.AddCookie(cookie)
 	var got Grant
+	if operator.Read(req, "session", &got) {
+		t.Fatal("accepted missing cookie")
+	}
+	req.Header.Set("Cookie", "session=invalid!")
+	if operator.Read(req, "session", &got) {
+		t.Fatal("accepted malformed cookie")
+	}
+	req.Header.Del("Cookie")
+	req.AddCookie(cookie)
 	if !cookies("operator").Read(req, "session", &got) || got.User != grant.User || got.Host != grant.Host || !got.Expires.Equal(expires) {
 		t.Fatal("grant lost on restart")
 	}
