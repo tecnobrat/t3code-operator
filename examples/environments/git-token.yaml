@@ -1,0 +1,17 @@
+---
+# Git and gh authenticate with a GitHub token. Create the Secret in t3code-env-alice; the pod starts once it exists:
+#   kubectl -n t3code-env-alice create secret generic github --from-file=token=./github-token
+apiVersion: t3code.tecnobrat.com/v1alpha1
+kind: T3Environment
+metadata:
+  name: alice
+spec:
+  owner: alice@example.com
+  git:
+    name: Alice
+    email: alice@example.com
+    github:
+      auth: token
+      tokenSecretRef:
+        name: github
+        key: token

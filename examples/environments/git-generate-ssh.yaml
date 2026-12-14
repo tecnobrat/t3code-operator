@@ -1,0 +1,13 @@
+---
+# The environment generates its own Ed25519 key. Copy the public key from /_admin and add it to GitHub.
+apiVersion: t3code.tecnobrat.com/v1alpha1
+kind: T3Environment
+metadata:
+  name: alice
+spec:
+  owner: alice@example.com
+  git:
+    name: Alice
+    email: alice@example.com
+    github:
+      auth: generateSSH

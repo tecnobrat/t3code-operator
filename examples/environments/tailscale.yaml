@@ -1,0 +1,10 @@
+---
+# Runs Tailscale alongside T3 Code. Run `tailscale up` in a T3 Code terminal to join your tailnet.
+apiVersion: t3code.tecnobrat.com/v1alpha1
+kind: T3Environment
+metadata:
+  name: alice
+spec:
+  owner: alice@example.com
+  tailscale:
+    enabled: true

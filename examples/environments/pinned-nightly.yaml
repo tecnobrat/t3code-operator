@@ -1,0 +1,10 @@
+---
+# Follows the nightly channel, pinned to one build. Remove version to follow the newest nightly again.
+apiVersion: t3code.tecnobrat.com/v1alpha1
+kind: T3Environment
+metadata:
+  name: alice
+spec:
+  owner: alice@example.com
+  channel: nightly
+  version: 0.1.17-nightly.20261214.6214

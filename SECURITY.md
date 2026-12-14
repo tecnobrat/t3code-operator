@@ -16,7 +16,7 @@ repository, and the install manifests.
 
 Out of scope: vulnerabilities in T3 Code itself, Claude Code, Codex, or other upstream software. Report those to their
 maintainers. Misconfiguration of the authentication layer in front of the gateway is also out of scope; see the
-security model in the [README](README.md#security-model).
+[security model](docs/security.md).
 
 ## Supported versions
 

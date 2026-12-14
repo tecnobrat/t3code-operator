@@ -65,6 +65,7 @@ description = "Render the deployment kustomization"
 wait_for = ["lint:shell"]
 run = [
   "kustomize build deploy >/dev/null",
+  "kustomize build examples/quickstart >/dev/null",
   "kustomize build examples/oidc >/dev/null",
   "kustomize build examples/traefik-forwardauth >/dev/null",
 ]

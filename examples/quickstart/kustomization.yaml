@@ -1,0 +1,53 @@
+---
+# Minimal install with header authentication. Outside this repository, replace ../../deploy with a release, such as
+# https://github.com/tecnobrat/t3code-operator//deploy?ref=<release tag>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: t3code-operator
+
+resources:
+  - ../../deploy
+
+patches:
+  - target:
+      kind: Deployment
+      name: t3code-operator
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/args/2
+        value: --hostname-suffix=.t3.mycompany.dev
+      - op: replace
+        path: /spec/template/spec/containers/0/args/3
+        value: --gateway-name=internal
+      - op: replace
+        path: /spec/template/spec/containers/0/args/4
+        value: --gateway-namespace=gateway-infra
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --user-header=X-Auth-Request-User
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --groups-header=X-Auth-Request-Groups
+      - op: replace
+        path: /spec/template/spec/containers/0/env/2/value
+        value: platform-admins
+  - target:
+      kind: HTTPRoute
+      name: t3code-operator-web
+    patch: |-
+      - op: replace
+        path: /spec/parentRefs/0
+        value:
+          name: internal
+          namespace: gateway-infra
+      - op: replace
+        path: /spec/hostnames/0
+        value: t3.mycompany.dev
+  - target:
+      kind: NetworkPolicy
+      name: t3code-operator
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
+        value: gateway-infra

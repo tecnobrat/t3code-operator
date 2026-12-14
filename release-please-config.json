@@ -21,7 +21,7 @@
     ".": {
       "release-type": "go",
       "component": "",
-      "extra-files": ["deploy/kustomization.yaml"]
+      "extra-files": ["deploy/kustomization.yaml", "README.md", "docs/installation.md"]
     }
   }
 }
