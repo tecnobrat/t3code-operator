@@ -550,8 +550,14 @@ func TestWebAdminCreatesReconciledEnvironment(t *testing.T) {
 
 func TestReconcileUnchangedEnvironmentSendsNoUpdates(t *testing.T) {
 	ctx := context.Background()
-	createEnvironment(t, "steady")
-	waitForDeployment(t, "t3code-env-steady")
+	createEnvironment(t, "steady", func(e *t3codev1alpha1.T3Environment) {
+		e.Spec.MCPServers = map[string]t3codev1alpha1.MCPServer{"steady": {URL: "https://mcp.test"}}
+		e.Spec.Git.GitHub = t3codev1alpha1.GitHubSpec{Auth: "token", TokenSecretRef: &t3codev1alpha1.GitSecretRef{Name: "github", Key: "token"}}
+	})
+	pod := waitForDeployment(t, "t3code-env-steady").Spec.Template.Spec
+	if len(pod.Volumes) != 3 || pod.Volumes[1].Secret == nil || pod.Volumes[2].ConfigMap == nil {
+		t.Fatalf("expected home, Git credentials and MCP policy volumes, got %+v", pod.Volumes)
+	}
 	expectReady(t, "steady", metav1.ConditionFalse, "Progressing")
 
 	var updated []string

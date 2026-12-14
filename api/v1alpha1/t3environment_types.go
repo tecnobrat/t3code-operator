@@ -47,6 +47,12 @@ type T3EnvironmentSpec struct {
 	// +optional
 	DisplayName string `json:"displayName,omitempty"`
 
+	// MCPServers adds named HTTPS servers to T3 Code's managed MCP gateway. Operator-wide names take precedence.
+	// +kubebuilder:validation:MaxProperties=64
+	// +kubebuilder:validation:XValidation:rule="self.all(n, n.matches('^[a-z][a-z0-9_-]{0,47}$') && !(n in ['t3-code', 't3-code-direct']))",message="use an unreserved T3 Code MCP server name of up to 48 lowercase letters, digits, hyphens or underscores starting with a letter"
+	// +optional
+	MCPServers map[string]MCPServer `json:"mcpServers,omitempty"`
+
 	// Suspend scales the environment to zero while keeping its data.
 	// +optional
 	Suspend bool `json:"suspend,omitempty"`
@@ -66,6 +72,14 @@ type T3EnvironmentSpec struct {
 	// +kubebuilder:validation:XValidation:rule="!has(self.requests) || !has(self.limits) || !('memory' in self.requests) || !('memory' in self.limits) || !quantity(string(self.requests['memory'])).isGreaterThan(quantity(string(self.limits['memory'])))",message="memory request must not exceed the memory limit"
 	// +optional
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
+}
+
+type MCPServer struct {
+	// URL is the public endpoint. Never include credentials here. Users sign in through T3 Code.
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^https://[^/@?#{}\s\\]+([/?][^#{}\s\\]*)?$`
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getHostname() != '' && (url(self).getPort() == '' || int(url(self).getPort()) <= 65535)",message="provide a valid HTTPS endpoint"
+	URL string `json:"url"`
 }
 
 type GitSpec struct {

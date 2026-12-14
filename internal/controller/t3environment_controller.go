@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,6 +47,8 @@ type T3EnvironmentReconciler struct {
 // +kubebuilder:rbac:groups=t3code.tecnobrat.com,resources=t3environments/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=t3code.tecnobrat.com,resources=t3environments/finalizers,verbs=update
 // +kubebuilder:rbac:groups="",resources=namespaces;persistentvolumeclaims;serviceaccounts;services,verbs=get;list;watch;create;update;patch
+// +kubebuilder:rbac:groups="",resources=configmaps,verbs=create
+// +kubebuilder:rbac:groups="",resources=configmaps,resourceNames=t3code-policy,verbs=get;list;watch;update;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch
 // +kubebuilder:rbac:groups=networking.k8s.io,resources=networkpolicies,verbs=get;list;watch;create;update;patch
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=httproutes,verbs=get;list;watch;create;update;patch
@@ -125,12 +128,37 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 		return nil, err
 	}
 
+	policyJSON, err := environment.MCPPolicy(env, r.Config)
+	if err != nil {
+		return nil, err
+	}
+	cm := &corev1.ConfigMap{ObjectMeta: objectMeta(environment.PolicyName)}
+	if policyJSON != "" {
+		if err := r.ensureOwned(ctx, env, cm, func() error {
+			if cm.UID != "" && !metav1.IsControlledBy(cm, env) {
+				return fmt.Errorf("ConfigMap %s is not controlled by this environment", cm.Name)
+			}
+			environment.MutatePolicy(cm, env, policyJSON)
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+
 	deployment := &appsv1.Deployment{ObjectMeta: objectMeta(environment.WorkloadName)}
 	if err := r.ensureOwned(ctx, env, deployment, func() error {
 		environment.MutateDeployment(deployment, env, r.Config, r.image(ctx, env, deployment))
+		if policyJSON != "" {
+			environment.MountPolicy(&deployment.Spec.Template.Spec, policyJSON)
+		}
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	if policyJSON == "" {
+		if err := r.removePolicy(ctx, env, cm); err != nil {
+			return nil, err
+		}
 	}
 
 	service := &corev1.Service{ObjectMeta: objectMeta(environment.WorkloadName)}
@@ -167,6 +195,16 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 	}
 
 	return deployment, nil
+}
+
+func (r *T3EnvironmentReconciler) removePolicy(ctx context.Context, env *t3codev1alpha1.T3Environment, cm *corev1.ConfigMap) error {
+	if err := r.Get(ctx, client.ObjectKeyFromObject(cm), cm); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if !metav1.IsControlledBy(cm, env) {
+		return nil
+	}
+	return client.IgnoreNotFound(r.Delete(ctx, cm, client.Preconditions{ResourceVersion: &cm.ResourceVersion}))
 }
 
 func (r *T3EnvironmentReconciler) ensure(ctx context.Context, obj client.Object, mutate controllerutil.MutateFn) error {
@@ -209,6 +247,22 @@ func (r *T3EnvironmentReconciler) updateStatus(ctx context.Context, env *t3codev
 	env.Status.ObservedGeneration = env.Generation
 	env.Status.URL = environment.URL(env, r.Config)
 	env.Status.Image = image
+	var conflicts []string
+	for name := range env.Spec.MCPServers {
+		if _, managed := r.Config.MCPServers[name]; managed {
+			conflicts = append(conflicts, name)
+		}
+	}
+	if len(conflicts) > 0 {
+		slices.Sort(conflicts)
+		meta.SetStatusCondition(&env.Status.Conditions, metav1.Condition{
+			Type: "MCPServerConflict", Status: metav1.ConditionTrue, Reason: "OperatorNameReserved",
+			Message:            "Operator servers take precedence. Rename or remove these spec.mcpServers entries: " + strings.Join(conflicts, ", "),
+			ObservedGeneration: env.Generation,
+		})
+	} else {
+		meta.RemoveStatusCondition(&env.Status.Conditions, "MCPServerConflict")
+	}
 	meta.SetStatusCondition(&env.Status.Conditions, metav1.Condition{
 		Type:               conditionReady,
 		Status:             status,
@@ -225,6 +279,7 @@ func (r *T3EnvironmentReconciler) updateStatus(ctx context.Context, env *t3codev
 func (r *T3EnvironmentReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		For(&t3codev1alpha1.T3Environment{}).
+		Owns(&corev1.ConfigMap{}).
 		Owns(&corev1.ServiceAccount{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).

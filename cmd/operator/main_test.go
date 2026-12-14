@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -121,5 +122,31 @@ func TestSetupRegistersControllerAndWebAdmin(t *testing.T) {
 	}
 	if err := setup(mgr, o); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMCPServerFlags(t *testing.T) {
+	args := slices.Concat(requiredArgs, []string{
+		"--admin-group=ops",
+		"--mcp-server=company=https://company.test/mcp",
+		"--mcp-server=team_1=https://mcp.test:8443/team?scope=tools",
+	})
+	o, err := parseOptions(args, env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.env.MCPServers) != 2 || o.env.MCPServers["company"] != "https://company.test/mcp" || o.env.MCPServers["team_1"] != "https://mcp.test:8443/team?scope=tools" {
+		t.Fatalf("servers = %v", o.env.MCPServers)
+	}
+	for _, value := range []string{
+		"company=https://other.test", "missing", "Bad=https://mcp.test", "t3-code=https://mcp.test",
+		"t3-code-direct=https://mcp.test", strings.Repeat("x", 49) + "=https://mcp.test",
+		"x=http://mcp.test", "x=https:///mcp", "x=https://user:private@mcp.test",
+		"x=https://mcp.test:65536", "x=https://mcp.test/#tools", "x=https://mcp.test/${HOME}",
+	} {
+		_, err := parseOptions(append(args, "--mcp-server="+value), env(nil))
+		if err == nil || strings.Contains(err.Error(), "private") {
+			t.Errorf("invalid MCP flag %q returned %v", value, err)
+		}
 	}
 }
