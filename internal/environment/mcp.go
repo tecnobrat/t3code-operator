@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"path"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/utils/ptr"
@@ -13,7 +15,30 @@ import (
 
 const PolicyName = "t3code-policy"
 
-func MCPPolicy(env *t3codev1alpha1.T3Environment, cfg Config) (string, error) {
+type PolicyFile struct {
+	mountPath string
+	content   string
+}
+
+func PolicyFiles(env *t3codev1alpha1.T3Environment, cfg Config) ([]PolicyFile, error) {
+	policy, err := t3Policy(env, cfg)
+	if err != nil {
+		return nil, err
+	}
+	var files []PolicyFile
+	if policy != "" {
+		files = append(files, PolicyFile{"/etc/t3code/policy.json", policy})
+	}
+	if !env.Spec.EnableCloudConnectors {
+		files = append(files,
+			PolicyFile{"/etc/claude-code/managed-settings.d/10-t3code.json", `{"disableClaudeAiConnectors":true}`},
+			PolicyFile{"/etc/codex/requirements.toml", "[features]\napps = false\n"},
+		)
+	}
+	return files, nil
+}
+
+func t3Policy(env *t3codev1alpha1.T3Environment, cfg Config) (string, error) {
 	if len(env.Spec.MCPServers) == 0 && len(cfg.MCPServers) == 0 {
 		return "", nil
 	}
@@ -45,30 +70,40 @@ func MCPPolicy(env *t3codev1alpha1.T3Environment, cfg Config) (string, error) {
 	return string(data), err
 }
 
-// T3 reads policy only at startup. A content-specific key both rolls the pod and prevents it
-// from starting with the previous policy while the kubelet's ConfigMap cache catches up.
-func policyKey(policy string) string {
-	return fmt.Sprintf("policy-%x.json", sha256.Sum256([]byte(policy)))
+// Content-specific keys roll the pod and prevent it from starting with stale files
+// while the kubelet's ConfigMap cache catches up.
+func (f PolicyFile) key() string {
+	name := path.Base(f.mountPath)
+	ext := path.Ext(name)
+	return fmt.Sprintf("%s-%x%s", strings.TrimSuffix(name, ext), sha256.Sum256([]byte(f.content)), ext)
 }
 
-func MutatePolicy(cm *corev1.ConfigMap, env *t3codev1alpha1.T3Environment, policy string) {
+func MutatePolicy(cm *corev1.ConfigMap, env *t3codev1alpha1.T3Environment, files []PolicyFile) {
 	cm.Labels = withLabels(cm.Labels, Labels(env))
-	cm.Data = map[string]string{policyKey(policy): policy}
+	cm.Data = make(map[string]string, len(files))
+	for _, file := range files {
+		cm.Data[file.key()] = file.content
+	}
 }
 
-func MountPolicy(pod *corev1.PodSpec, policy string) {
+func MountPolicy(pod *corev1.PodSpec, files []PolicyFile) {
+	server := &pod.Containers[0]
+	items := make([]corev1.KeyToPath, 0, len(files))
+	for _, file := range files {
+		name := path.Base(file.mountPath)
+		items = append(items, corev1.KeyToPath{Key: file.key(), Path: name})
+		server.VolumeMounts = append(server.VolumeMounts, corev1.VolumeMount{
+			Name: PolicyName, MountPath: file.mountPath, SubPath: name, ReadOnly: true,
+		})
+	}
 	pod.Volumes = append(pod.Volumes, corev1.Volume{
 		Name: PolicyName,
 		VolumeSource: corev1.VolumeSource{
 			ConfigMap: &corev1.ConfigMapVolumeSource{
 				LocalObjectReference: corev1.LocalObjectReference{Name: PolicyName},
 				DefaultMode:          ptr.To(corev1.ConfigMapVolumeSourceDefaultMode),
-				Items:                []corev1.KeyToPath{{Key: policyKey(policy), Path: "policy.json"}},
+				Items:                items,
 			},
 		},
-	})
-	server := &pod.Containers[0]
-	server.VolumeMounts = append(server.VolumeMounts, corev1.VolumeMount{
-		Name: PolicyName, MountPath: "/etc/t3code/policy.json", SubPath: "policy.json", ReadOnly: true,
 	})
 }

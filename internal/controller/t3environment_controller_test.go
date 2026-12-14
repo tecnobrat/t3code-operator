@@ -616,7 +616,7 @@ func TestGitChangesRollDeployment(t *testing.T) {
 		e.Spec.Git.GitHub = t3codev1alpha1.GitHubSpec{Auth: "ssh", SSHKeySecretRef: &t3codev1alpha1.GitSecretRef{Name: "github", Key: "private"}}
 	})
 	ns := environment.NamespaceName(env)
-	if got := waitForDeployment(t, ns).Spec.Template.Spec.Volumes; len(got) != 2 || got[1].Secret == nil {
+	if got := waitForDeployment(t, ns).Spec.Template.Spec.Volumes; len(got) != 3 || got[1].Secret == nil {
 		t.Fatalf("missing Secret: %+v", got)
 	}
 	patch := client.MergeFrom(env.DeepCopy())
@@ -629,7 +629,7 @@ func TestGitChangesRollDeployment(t *testing.T) {
 		if err := k8sClient.Get(t.Context(), key(ns, environment.WorkloadName), d); err != nil {
 			return err
 		}
-		if len(d.Spec.Template.Spec.Volumes) != 1 {
+		if volumes := d.Spec.Template.Spec.Volumes; len(volumes) != 2 || volumes[1].ConfigMap == nil {
 			return errors.New("old credential volume still mounted")
 		}
 		return nil

@@ -128,17 +128,17 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 		return nil, err
 	}
 
-	policyJSON, err := environment.MCPPolicy(env, r.Config)
+	policyFiles, err := environment.PolicyFiles(env, r.Config)
 	if err != nil {
 		return nil, err
 	}
 	cm := &corev1.ConfigMap{ObjectMeta: objectMeta(environment.PolicyName)}
-	if policyJSON != "" {
+	if len(policyFiles) > 0 {
 		if err := r.ensureOwned(ctx, env, cm, func() error {
 			if cm.UID != "" && !metav1.IsControlledBy(cm, env) {
 				return fmt.Errorf("ConfigMap %s is not controlled by this environment", cm.Name)
 			}
-			environment.MutatePolicy(cm, env, policyJSON)
+			environment.MutatePolicy(cm, env, policyFiles)
 			return nil
 		}); err != nil {
 			return nil, err
@@ -148,14 +148,14 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 	deployment := &appsv1.Deployment{ObjectMeta: objectMeta(environment.WorkloadName)}
 	if err := r.ensureOwned(ctx, env, deployment, func() error {
 		environment.MutateDeployment(deployment, env, r.Config, r.image(ctx, env, deployment))
-		if policyJSON != "" {
-			environment.MountPolicy(&deployment.Spec.Template.Spec, policyJSON)
+		if len(policyFiles) > 0 {
+			environment.MountPolicy(&deployment.Spec.Template.Spec, policyFiles)
 		}
 		return nil
 	}); err != nil {
 		return nil, err
 	}
-	if policyJSON == "" {
+	if len(policyFiles) == 0 {
 		if err := r.removePolicy(ctx, env, cm); err != nil {
 			return nil, err
 		}
