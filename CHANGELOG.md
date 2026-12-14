@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.4](https://github.com/tecnobrat/t3code-operator/compare/v0.1.3...v0.1.4) (2026-12-14)
+
+
+### Features
+
+* **admin:** pair named devices through the desktop app or a QR code ([#95](https://github.com/tecnobrat/t3code-operator/issues/95)) ([c6978ed](https://github.com/tecnobrat/t3code-operator/commit/c6978ed60be1497ba6c9c2e36aca9e904374db6a))
+* configure Git identity and GitHub authentication through T3Environment ([#91](https://github.com/tecnobrat/t3code-operator/issues/91)) ([e36e2d1](https://github.com/tecnobrat/t3code-operator/commit/e36e2d10da608315825c506fe773bb6b66e79b66))
+* manage shared and per-environment MCP servers through T3 Code policy ([#94](https://github.com/tecnobrat/t3code-operator/issues/94)) ([ba37fde](https://github.com/tecnobrat/t3code-operator/commit/ba37fde6b05143c32399c8a077c437f105979cb3))
+
 ## [0.1.3](https://github.com/tecnobrat/t3code-operator/compare/v0.1.2...v0.1.3) (2026-12-11)
 
 
