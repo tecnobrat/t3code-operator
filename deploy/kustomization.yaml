@@ -15,4 +15,4 @@ configurations:
 
 images:
   - name: ghcr.io/tecnobrat/t3code-operator/operator
-    newTag: 0.1.4 # x-release-please-version
+    newTag: 0.1.5 # x-release-please-version

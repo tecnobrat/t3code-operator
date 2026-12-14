@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.5](https://github.com/tecnobrat/t3code-operator/compare/v0.1.4...v0.1.5) (2026-12-14)
+
+
+### Features
+
+* **auth:** add native OIDC sign-in for both admin interfaces ([#99](https://github.com/tecnobrat/t3code-operator/issues/99)) ([7fe9080](https://github.com/tecnobrat/t3code-operator/commit/7fe9080a8a240cba0d82d91c5fc520dc8382d7fd))
+* make Claude and Codex cloud connectors opt-in per environment ([#96](https://github.com/tecnobrat/t3code-operator/issues/96)) ([d7aa618](https://github.com/tecnobrat/t3code-operator/commit/d7aa61836c9ad00aa4eaa56f23a4fefe26d33152))
+* support user-managed Tailscale access in T3 environments ([#101](https://github.com/tecnobrat/t3code-operator/issues/101)) ([dcbda46](https://github.com/tecnobrat/t3code-operator/commit/dcbda4629cf71956c46d66918d7c30728bec2650))
+
 ## [0.1.4](https://github.com/tecnobrat/t3code-operator/compare/v0.1.3...v0.1.4) (2026-12-14)
 
 
