@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"slices"
 	"strings"
 	"testing"
@@ -148,5 +149,27 @@ func TestMCPServerFlags(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), "private") {
 			t.Errorf("invalid MCP flag %q returned %v", value, err)
 		}
+	}
+}
+
+func TestParseOIDC(t *testing.T) {
+	vars := map[string]string{"ADMIN_GROUP": "admins", "OIDC_CLIENT_SECRET": "example", "SESSION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32))}
+	args := append(slices.Clone(requiredArgs), "--auth-mode=oidc", "--oidc-client-id=t3", "--oidc-issuer=https://login.example.org/", "--oidc-redirect-url=https://t3.test/oauth/callback")
+	opts, err := parseOptions(args, env(vars))
+	if err != nil || opts.oidc == nil || opts.env.OIDCURL != "https://t3.test" {
+		t.Fatalf("missing OIDC settings: %v", err)
+	}
+	for _, bad := range []string{"--auth-mode=headers", "--auth-mode=other", "--oidc-issuer=http://login.test", "--oidc-redirect-url=https://t3.test/bad", "--oidc-redirect-url=http://t3.test/oauth/callback", "--session-duration=0", "--traefik-forward-auth-url=https://login.test"} {
+		if _, err := parseOptions(append(args, bad), env(vars)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	for _, key := range []string{"SESSION_KEY", "OIDC_CLIENT_SECRET"} {
+		old := vars[key]
+		delete(vars, key)
+		if _, err := parseOptions(args, env(vars)); err == nil {
+			t.Errorf("accepted missing %s", key)
+		}
+		vars[key] = old
 	}
 }

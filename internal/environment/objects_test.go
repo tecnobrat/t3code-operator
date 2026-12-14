@@ -334,7 +334,7 @@ func TestMutateDeploymentUpdatesExisting(t *testing.T) {
 
 func TestMutateService(t *testing.T) {
 	svc := &corev1.Service{}
-	MutateService(svc, testEnv())
+	MutateService(svc, testEnv(), validConfig())
 	if svc.Spec.Selector[EnvironmentLabel] != "alice" {
 		t.Errorf("selector = %v", svc.Spec.Selector)
 	}
@@ -646,5 +646,46 @@ func TestGitSpec(t *testing.T) {
 		if tc.file == "token" && (mount.SubPath != "" || mount.MountPath != "/run/t3code-git") {
 			t.Errorf("token mount: %+v", mount)
 		}
+	}
+}
+
+func TestOIDCSeparatesAdminBackends(t *testing.T) {
+	cfg := validConfig()
+	cfg.TraefikForwardAuthURL = ""
+	env := testEnv()
+	var old, newRoute gatewayv1.HTTPRoute
+	MutateHTTPRoute(&old, env, cfg)
+	cfg.OIDCURL = "https://t3.example.dev"
+	MutateHTTPRoute(&newRoute, env, cfg)
+	if !reflect.DeepEqual(old.Spec.Rules[2], newRoute.Spec.Rules[2]) {
+		t.Fatal("changed application routing")
+	}
+	var svc corev1.Service
+	MutateService(&svc, env, cfg)
+	port := svc.Spec.Ports[1]
+	if port.Port == AdminPort || port.TargetPort != intstr.FromInt32(port.Port) {
+		t.Fatalf("OIDC service can target header-mode pods: %+v", port)
+	}
+	for _, rule := range newRoute.Spec.Rules[:2] {
+		if *rule.BackendRefs[0].Port != port.Port || len(rule.Filters) != 0 {
+			t.Fatalf("unexpected OIDC route: %+v", rule)
+		}
+	}
+	pod := podSpec(env, cfg, "image")
+	admin := pod.Containers[1]
+	if admin.Ports[0].ContainerPort != port.Port {
+		t.Fatal("admin listener mismatch")
+	}
+	var found bool
+	for _, e := range admin.Env {
+		switch e.Name {
+		case "T3CODE_ADMIN_OIDC_URL":
+			found = e.Value == cfg.OIDCURL
+		case "T3CODE_ADMIN_USER_HEADER", "OIDC_CLIENT_SECRET", "SESSION_KEY":
+			t.Errorf("unexpected %s", e.Name)
+		}
+	}
+	if !found {
+		t.Error("operator URL missing")
 	}
 }

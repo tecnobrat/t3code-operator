@@ -6,6 +6,7 @@ import (
 )
 
 type Config struct {
+	OIDCURL          string
 	DefaultImage     string
 	NightlyImage     string
 	HostnameSuffix   string
@@ -43,8 +44,20 @@ func (c Config) IngressSourceNamespace() string {
 
 func (c Config) TraefikForwardAuth() bool { return c.TraefikForwardAuthURL != "" }
 
+// A distinct Service port and target keep an unfiltered OIDC route from reaching
+// header-trusting pods during a rolling change of authentication mode.
+func (c Config) adminPort() int32 {
+	if c.OIDCURL != "" {
+		return 3775
+	}
+	return AdminPort
+}
+
 func (c Config) Validate() error {
 	var errs []error
+	if c.OIDCURL != "" && c.TraefikForwardAuth() {
+		errs = append(errs, errors.New("OIDC cannot be combined with --traefik-forward-auth-url"))
+	}
 	for _, required := range []struct{ flag, value string }{
 		{"--environment-image", c.DefaultImage},
 		{"--environment-nightly-image", c.NightlyImage},

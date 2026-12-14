@@ -165,7 +165,7 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 
 	service := &corev1.Service{ObjectMeta: objectMeta(environment.WorkloadName)}
 	if err := r.ensureOwned(ctx, env, service, func() error {
-		environment.MutateService(service, env)
+		environment.MutateService(service, env, r.Config)
 		return nil
 	}); err != nil {
 		return nil, err

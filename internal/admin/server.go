@@ -34,6 +34,7 @@ type Git interface {
 }
 
 type Server struct {
+	OIDCURL    string
 	Owner      string
 	Hostname   string
 	UserHeader string
@@ -60,6 +61,9 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) requireOwner(next http.Handler) http.Handler {
+	if s.OIDCURL != "" {
+		return s.oidc(next)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Header.Get(s.UserHeader) != s.Owner {
