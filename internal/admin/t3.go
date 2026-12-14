@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -11,8 +12,10 @@ import (
 )
 
 type Pairing struct {
-	PairURL   string    `json:"pairUrl"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ID         string    `json:"id"`
+	Credential string    `json:"credential"`
+	PairURL    string    `json:"pairUrl"`
+	ExpiresAt  time.Time `json:"expiresAt"`
 }
 
 type ClientInfo struct {
@@ -34,6 +37,7 @@ type Session struct {
 
 type T3 interface {
 	CreatePairing(ctx context.Context, label string) (Pairing, error)
+	PairingActive(ctx context.Context, id string) (bool, error)
 	ListSessions(ctx context.Context) ([]Session, error)
 	RevokeSession(ctx context.Context, id string) error
 }
@@ -48,7 +52,23 @@ type CLI struct {
 func (c CLI) CreatePairing(ctx context.Context, label string) (Pairing, error) {
 	var p Pairing
 	err := c.runJSON(ctx, &p, "pairing", "create", "--base-url", c.BaseURL, "--label", label)
+	if err == nil && (p.ID == "" || p.Credential == "" || p.PairURL == "" || p.ExpiresAt.IsZero()) {
+		return Pairing{}, errors.New("incomplete t3 auth pairing response")
+	}
 	return p, err
+}
+
+func (c CLI) PairingActive(ctx context.Context, id string) (bool, error) {
+	var links []struct{ ID string }
+	if err := c.runJSON(ctx, &links, "pairing", "list"); err != nil {
+		return false, err
+	}
+	for _, link := range links {
+		if link.ID == id {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (c CLI) ListSessions(ctx context.Context) ([]Session, error) {

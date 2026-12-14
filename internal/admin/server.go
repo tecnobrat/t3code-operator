@@ -18,11 +18,8 @@ import (
 )
 
 const (
-	cliTimeout = 30 * time.Second
-
-	skipSetupCookie    = "t3code-admin-skip-setup"
-	defaultDeviceLabel = "admin"
-	maxDeviceLabel     = 64
+	cliTimeout     = 30 * time.Second
+	maxDeviceLabel = 64
 )
 
 //go:embed templates/*.html
@@ -38,6 +35,7 @@ type Git interface {
 
 type Server struct {
 	Owner      string
+	Hostname   string
 	UserHeader string
 	BasePath   string
 	T3         T3
@@ -49,6 +47,7 @@ func (s *Server) Handler() http.Handler {
 	owned := http.NewServeMux()
 	owned.HandleFunc("GET "+s.BasePath+"/{$}", s.index)
 	owned.HandleFunc("POST "+s.BasePath+"/pair", s.pair)
+	owned.HandleFunc("GET "+s.BasePath+"/pair/{id}", s.pairStatus)
 	owned.HandleFunc("POST "+s.BasePath+"/sessions/{id}/revoke", s.revoke)
 
 	mux := http.NewServeMux()
@@ -62,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) requireOwner(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		if r.Header.Get(s.UserHeader) != s.Owner {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
@@ -72,11 +72,13 @@ func (s *Server) requireOwner(next http.Handler) http.Handler {
 
 type page struct {
 	BasePath string
+	Hostname string
 	Owner    string
 }
 
 type indexData struct {
 	page
+	ShowPairing    bool
 	Sessions       []Session
 	Git            gitconfig.GitSettings
 	GitHubSignedIn bool
@@ -91,11 +93,11 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "list sessions", err)
 		return
 	}
-	if len(sessions) == 0 && !s.setupSkipped(w, r) {
-		s.render(w, http.StatusOK, "onboarding.html", s.page())
-		return
+	data := indexData{
+		page:        s.page(),
+		Sessions:    sessions,
+		ShowPairing: len(sessions) == 0 || r.URL.Query().Get("pair") == "new",
 	}
-	data := indexData{page: s.page(), Sessions: sessions}
 	gitCtx, stop := context.WithTimeout(ctx, 3*time.Second)
 	defer stop()
 	if data.Git, err = s.Git.Settings(gitCtx); err != nil {
@@ -106,35 +108,24 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "index.html", data)
 }
 
-// setupSkipped remembers a skip for the browser session so returning to the index keeps showing settings.
-func (s *Server) setupSkipped(w http.ResponseWriter, r *http.Request) bool {
-	if _, err := r.Cookie(skipSetupCookie); err == nil {
-		return true
-	}
-	if r.URL.Query().Get("setup") != "skip" {
-		return false
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     skipSetupCookie,
-		Value:    "1",
-		Path:     s.BasePath + "/",
-		Secure:   true,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
-	return true
-}
-
 type pairData struct {
 	page
+	Label     string
+	Desktop   bool
+	Remaining int64
 	Pairing   Pairing
 	QRCodeURI template.URL
 }
 
 func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
+	label := deviceLabel(r.PostFormValue("label"))
+	if label == "" {
+		s.render(w, http.StatusBadRequest, "onboarding.html", s.page())
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), cliTimeout)
 	defer cancel()
-	p, err := s.T3.CreatePairing(ctx, deviceLabel(r.PostFormValue("label")))
+	p, err := s.T3.CreatePairing(ctx, label)
 	if err != nil {
 		s.fail(w, "create pairing link", err)
 		return
@@ -144,10 +135,12 @@ func (s *Server) pair(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "render QR code", err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, http.StatusOK, "pair.html", pairData{
-		page:    s.page(),
-		Pairing: p,
+		page:      s.page(),
+		Label:     label,
+		Desktop:   r.PostFormValue("action") == "desktop",
+		Remaining: time.Until(p.ExpiresAt).Milliseconds(),
+		Pairing:   p,
 		// #nosec G203 -- the data URI is built from our own base64 PNG output.
 		QRCodeURI: template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(png)),
 	})
@@ -159,10 +152,22 @@ func deviceLabel(raw string) string {
 	if runes := []rune(label); len(runes) > maxDeviceLabel {
 		label = string(runes[:maxDeviceLabel])
 	}
-	if label = strings.TrimSpace(label); label == "" {
-		return defaultDeviceLabel
+	return strings.TrimSpace(label)
+}
+
+func (s *Server) pairStatus(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), cliTimeout)
+	defer cancel()
+	active, err := s.T3.PairingActive(ctx, r.PathValue("id"))
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
 	}
-	return label
+	if !active {
+		w.WriteHeader(http.StatusGone)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
@@ -183,7 +188,9 @@ func (s *Server) fail(w http.ResponseWriter, action string, err error) {
 	}{s.page(), action})
 }
 
-func (s *Server) page() page { return page{BasePath: s.BasePath, Owner: s.Owner} }
+func (s *Server) page() page {
+	return page{BasePath: s.BasePath, Owner: s.Owner, Hostname: s.Hostname}
+}
 
 func (s *Server) render(w http.ResponseWriter, status int, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

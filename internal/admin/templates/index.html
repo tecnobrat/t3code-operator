@@ -1,23 +1,15 @@
 {{template "head" .}}
-<h1 class="sr-only">T3 Code admin</h1>
-<div class="admin">
-<nav class="sidenav" aria-label="Settings">
-<p>T3 Code</p>
-<a href="#devices">Paired devices</a>
-<a href="#git">Git</a>
-</nav>
-<div>
-<section class="setting" id="devices">
-<header>
-<h2>Paired devices</h2>
-<p>Devices that can open T3 Code. Pair a new one with a single-use link or QR code.</p>
-<form class="pair-form" method="post" action="{{.BasePath}}/pair">
-<input name="label" maxlength="64" placeholder="Device name" aria-label="Device name" autocomplete="off">
-<button class="primary" type="submit">New pairing link</button>
-</form>
-</header>
-<div class="stack">
+{{if .ShowPairing}}
+{{template "pair-form" .}}
+{{end}}
 {{if .Sessions}}
+<section class="stack" id="devices">
+<header class="row">
+{{if .ShowPairing}}<h2>Paired devices</h2>{{else}}
+<h1>Paired devices</h1>
+<a class="button" href="{{.BasePath}}/?pair=new">+ Pair another</a>
+{{end}}
+</header>
 <ul class="devices">
 {{range .Sessions}}
 <li class="device">
@@ -34,14 +26,8 @@
 </li>
 {{end}}
 </ul>
-{{else}}
-<div class="empty">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-<p>No devices are paired yet. Create a pairing link to sign in to T3 Code from a browser or phone.</p>
-</div>
-{{end}}
-</div>
 </section>
+{{end}}
 <section class="setting" id="git">
 <header>
 <h2>Git</h2>
@@ -81,6 +67,4 @@
 {{end}}
 </div>
 </section>
-</div>
-</div>
 {{template "foot"}}
