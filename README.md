@@ -181,6 +181,37 @@ Use **Pair another** for each additional device. You can revoke devices and chec
 - `spec.image` replaces the channel's image entirely and is used as given; it must be built from the environment
   image, and it cannot be combined with `spec.version`.
 
+### Link environments over Tailscale
+
+Enable **Tailscale** in the web admin or set it on the `T3Environment`. It defaults to off.
+
+```yaml
+spec:
+  tailscale:
+    enabled: true
+```
+
+1. Open T3 Code through the usual gateway, run `tailscale up` in its terminal and follow the sign-in link.
+   The environment joins the tailnet as your device. No cluster credentials or Tailscale Kubernetes operator are needed.
+2. Make sure your tailnet has MagicDNS and HTTPS certificates enabled and permits access between the devices.
+   T3 Code configures Tailscale Serve and discovers its HTTPS address. Check it with `tailscale serve status`.
+3. Link the environments in T3 Code. If an already connected client still shows the old addresses, reconnect it.
+   T3 Code pairing still applies. Continue using the gateway for `/_admin`.
+
+The T3 container runs `tailscaled` as the environment user in userspace. T3 and its child processes inherit
+`HTTPS_PROXY` pointing to the daemon's loopback proxy for outbound links. Other HTTPS tools that honor this
+variable also use the proxy. The admin sidecar keeps its existing settings. Pinned or custom images need the
+Tailscale binaries and updated entrypoint.
+
+To restrict registration, set `--tailscale-required-tailnet=T123456CNTRL` on the operator using your stable
+tailnet ID. This applies the [required Tailnet policy](https://tailscale.com/docs/features/tailscale-system-policies#set-a-suggested-or-required-tailnet)
+to every opted-in environment. Startup checks that the bundled daemon loaded it. This governs registration
+through that daemon. Users with shell access can run other networking software, including their own daemon.
+
+The retained home volume stores each policy's device state separately. Switching to a new required tailnet
+prompts a fresh sign-in. Switching back or re-enabling Tailscale can resume a previous login. To retire a
+device, run `tailscale logout` before disabling the feature or remove the device in the Tailscale admin console.
+
 ### Manage MCP servers in Git
 
 Add a repeatable argument to the operator Deployment to give every environment a shared server.
@@ -304,6 +335,7 @@ Operator flags:
 | `--traefik-forward-auth-url` | off | Create a Traefik forwardAuth Middleware per environment that calls this address, and attach it to `/_admin` |
 | `--route-annotation key=value` | none | Annotation added to every environment HTTPRoute. `{url}` expands to the environment URL. Repeatable. |
 | `--mcp-server name=https://host/path` | none | [Managed MCP server](#manage-mcp-servers-in-git) for every environment. Repeatable with distinct names. |
+| `--tailscale-required-tailnet` | none | Single tailnet ID required for [Tailscale registration](#link-environments-over-tailscale) in opted-in environments. |
 | `--environment-image`, `--environment-nightly-image` | `environment:latest`, `environment-nightly:latest` on GHCR | Environment images for the `latest` and `nightly` channels. `spec.version` replaces their tag. |
 | `--image-refresh-interval` | `5m` | How often the operator looks up the digest behind each environment's image tag and rolls it onto a new build. Registry credentials come from the Docker config at `$DOCKER_CONFIG`; without one, lookups are anonymous. `0` runs tags as they are, so environments only update when their pods restart. |
 | `--image-pull-secret` | none | Pull secret for environment pods |
@@ -322,9 +354,10 @@ user's workstation, and anyone who can reach its admin page as able to act as th
 - **In header mode the identity headers are the trust boundary.** `/_admin` and the web admin believe whatever username and groups
   arrive in `--user-header` and `--groups-header`. Your auth layer must set those headers itself and remove any
   client-supplied copies. Never expose the pods or the operator's web port without it.
-- **NetworkPolicy keeps everything else out.** Each environment's NetworkPolicy only admits `--ingress-namespace` and
+- **NetworkPolicy limits direct ingress.** Each environment's NetworkPolicy only admits `--ingress-namespace` and
   `--ingress-cidr`, and the operator's NetworkPolicy only admits the gateway namespace to the web admin. Both need a
-  CNI that enforces NetworkPolicy. Egress is not restricted.
+  CNI that enforces NetworkPolicy. Egress is unrestricted. Tailscale Serve adds a path to T3 Code outside
+  the gateway, governed by tailnet access rules and T3 Code pairing.
 - **T3 Code itself is protected by pairing.** `/` only accepts paired devices, and pairing links come from `/_admin`.
   Revoke lost devices there.
 - **The web admin can create environments for anyone.** Keep `--admin-group` small.

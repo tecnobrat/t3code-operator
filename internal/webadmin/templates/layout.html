@@ -86,6 +86,13 @@ dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 </section>
 <section class="setting">
 <header>
+<h2>Tailscale</h2>
+<p>Link T3 Code environments on the same tailnet.</p>
+</header>
+<label class="option"><input type="checkbox" name="tailscale"{{if .Form.Tailscale}} checked{{end}}><span><strong>Enable Tailscale</strong><small>Run <code>tailscale up</code> in the T3 Code terminal to sign in.</small></span></label>
+</section>
+<section class="setting">
+<header>
 <h2>Running</h2>
 <p>Suspending scales the environment to zero and keeps its home volume.</p>
 </header>

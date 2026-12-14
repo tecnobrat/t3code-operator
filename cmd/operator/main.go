@@ -130,6 +130,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	fs.StringVar(&o.env.IngressNamespace, "ingress-namespace", "", "Namespace allowed to reach environment pods (default --gateway-namespace unless --ingress-cidr is set)")
 	fs.Var((*cidrsFlag)(&o.env.IngressCIDRs), "ingress-cidr", "CIDR allowed to reach environment pods, such as a load balancer subnet, repeatable")
 	fs.StringVar(&o.env.ImagePullSecret, "image-pull-secret", "", "Optional pull secret name for environment pods")
+	fs.StringVar(&o.env.TailscaleRequiredTailnet, "tailscale-required-tailnet", "", "Tailnet ID required for registration in Tailscale-enabled environments")
 	fs.DurationVar(&o.imageRefresh, "image-refresh-interval", 5*time.Minute, "How often to look up the digest behind each environment image tag and roll environments onto a new build; 0 runs tags as they are")
 	fs.StringVar(&o.metricsAddr, "metrics-bind-address", ":8080", "Metrics endpoint address")
 	fs.StringVar(&o.probeAddr, "health-probe-bind-address", ":8081", "Health probe endpoint address")

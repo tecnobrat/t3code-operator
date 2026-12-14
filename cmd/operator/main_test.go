@@ -95,6 +95,19 @@ func TestParseOptionsAuthAndRouting(t *testing.T) {
 	}
 }
 
+func TestTailscaleRequiredTailnet(t *testing.T) {
+	for _, id := range []string{"", "T123456CNTRL", "o123456CNTRL", "example.ts.net", "T1,T2", "T1/..", "required:T1"} {
+		o, err := parseOptions(append(requiredArgs, "--tailscale-required-tailnet="+id), env(map[string]string{"ADMIN_GROUP": "admins"}))
+		if id == "" || id == "T123456CNTRL" {
+			if err != nil || o.env.TailscaleRequiredTailnet != id {
+				t.Errorf("tailnet = %q, want %q, err = %v", o.env.TailscaleRequiredTailnet, id, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), "--tailscale-required-tailnet") {
+			t.Errorf("invalid tailnet %q: %v", id, err)
+		}
+	}
+}
+
 func TestParseOptionsRejectsMalformedValues(t *testing.T) {
 	for _, arg := range []string{"--image-refresh-interval=-1m", "--route-annotation=novalue", "--route-annotation==x", "--ingress-cidr=10.0.0.0", "--user-header="} {
 		if _, err := parseOptions(append(requiredArgs, arg), env(map[string]string{"ADMIN_GROUP": "admins"})); err == nil {

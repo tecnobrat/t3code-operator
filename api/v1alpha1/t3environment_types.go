@@ -58,6 +58,10 @@ type T3EnvironmentSpec struct {
 	// +optional
 	EnableCloudConnectors bool `json:"enableCloudConnectors,omitempty"`
 
+	// Tailscale configures user-managed tailnet access for T3 Code.
+	// +optional
+	Tailscale TailscaleSpec `json:"tailscale,omitzero"`
+
 	// Suspend scales the environment to zero while keeping its data.
 	// +optional
 	Suspend bool `json:"suspend,omitempty"`
@@ -77,6 +81,12 @@ type T3EnvironmentSpec struct {
 	// +kubebuilder:validation:XValidation:rule="!has(self.requests) || !has(self.limits) || !('memory' in self.requests) || !('memory' in self.limits) || !quantity(string(self.requests['memory'])).isGreaterThan(quantity(string(self.limits['memory'])))",message="memory request must not exceed the memory limit"
 	// +optional
 	Resources corev1.ResourceRequirements `json:"resources,omitempty"`
+}
+
+type TailscaleSpec struct {
+	// Enabled runs Tailscale in userspace and lets T3 Code manage Serve. The user signs in with tailscale up.
+	// +optional
+	Enabled bool `json:"enabled,omitempty"`
 }
 
 type MCPServer struct {

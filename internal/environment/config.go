@@ -3,6 +3,7 @@ package environment
 import (
 	"errors"
 	"fmt"
+	"regexp"
 )
 
 type Config struct {
@@ -14,6 +15,8 @@ type Config struct {
 	GatewayNamespace string
 	ImagePullSecret  string
 	MCPServers       map[string]string
+
+	TailscaleRequiredTailnet string
 
 	// UserHeader and GroupsHeader name the identity headers the auth layer in front of the gateway sets.
 	UserHeader   string
@@ -53,10 +56,15 @@ func (c Config) adminPort() int32 {
 	return AdminPort
 }
 
+var tailnetID = regexp.MustCompile(`^T[[:alnum:]]+$`)
+
 func (c Config) Validate() error {
 	var errs []error
 	if c.OIDCURL != "" && c.TraefikForwardAuth() {
 		errs = append(errs, errors.New("OIDC cannot be combined with --traefik-forward-auth-url"))
+	}
+	if c.TailscaleRequiredTailnet != "" && !tailnetID.MatchString(c.TailscaleRequiredTailnet) {
+		errs = append(errs, errors.New("--tailscale-required-tailnet must be a single tailnet ID such as T123456CNTRL"))
 	}
 	for _, required := range []struct{ flag, value string }{
 		{"--environment-image", c.DefaultImage},

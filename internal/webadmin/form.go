@@ -17,6 +17,7 @@ type envForm struct {
 	Channel                   t3codev1alpha1.Channel
 	Version                   string
 	Suspend                   bool
+	Tailscale                 bool
 	StorageSize, StorageClass string
 	CPURequest, MemoryRequest string
 	CPULimit, MemoryLimit     string
@@ -33,6 +34,7 @@ func formFromRequest(r *http.Request) envForm {
 		Channel:         t3codev1alpha1.Channel(v("channel")),
 		Version:         v("version"),
 		Suspend:         v("suspend") == "on",
+		Tailscale:       v("tailscale") == "on",
 		StorageSize:     v("storageSize"),
 		StorageClass:    v("storageClass"),
 		CPURequest:      v("cpuRequest"),
@@ -58,6 +60,7 @@ func formFromEnv(env *t3codev1alpha1.T3Environment) envForm {
 		Channel:         env.Spec.Channel,
 		Version:         env.Spec.Version,
 		Suspend:         env.Spec.Suspend,
+		Tailscale:       env.Spec.Tailscale.Enabled,
 		CPURequest:      quantity(env.Spec.Resources.Requests, corev1.ResourceCPU),
 		MemoryRequest:   quantity(env.Spec.Resources.Requests, corev1.ResourceMemory),
 		CPULimit:        quantity(env.Spec.Resources.Limits, corev1.ResourceCPU),
@@ -96,6 +99,7 @@ func (f envForm) applyUpdate(env *t3codev1alpha1.T3Environment) error {
 	env.Spec.Channel = f.Channel
 	env.Spec.Version = f.Version
 	env.Spec.Suspend = f.Suspend
+	env.Spec.Tailscale.Enabled = f.Tailscale
 	for _, q := range []struct {
 		list  *corev1.ResourceList
 		name  corev1.ResourceName

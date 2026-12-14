@@ -1,5 +1,7 @@
 ARG T3CODE_CHANNEL=latest
 
+FROM tailscale/tailscale:v1.106.5@sha256:9119cc18a8d35d208f30dab95072c4311516c05f2419bc58b6f380008d10b387 AS tailscale
+
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS admin-builder
 
 WORKDIR /src
@@ -86,6 +88,12 @@ RUN set -eux; \
   t3 --version
 
 COPY --from=admin-builder /out/ /usr/local/bin/
+COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/
+RUN install -d -m 0700 -o node -g node /run/tailscale \
+  && tailscaled --version \
+  && curl -fsSL --retry 5 --retry-all-errors --create-dirs \
+    "https://raw.githubusercontent.com/tailscale/tailscale/v$(tailscale version | head -n 1)/LICENSE" \
+    -o /usr/local/share/doc/tailscale/LICENSE
 
 ENV HOME=/home/node \
   PATH=/home/node/.local/bin:/home/node/.local/share/mise/shims:$PATH
