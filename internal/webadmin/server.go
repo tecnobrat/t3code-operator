@@ -36,6 +36,7 @@ var templates = template.Must(template.New("").Funcs(ui.Funcs()).ParseFS(templat
 // +kubebuilder:rbac:groups=t3code.tecnobrat.com,resources=t3environments,verbs=create;patch
 
 type Server struct {
+	OIDC            *OIDC
 	Addr            string
 	Client          client.Client
 	AdminGroup      string
@@ -57,7 +58,12 @@ func (s *Server) Handler() http.Handler {
 	root.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	root.Handle("/", s.requireAdmin(http.NewCrossOriginProtection().Handler(mux)))
+	protected := http.NewCrossOriginProtection().Handler(mux)
+	if s.OIDC != nil {
+		root.Handle("/", s.OIDC.handler(s, protected))
+	} else {
+		root.Handle("/", s.requireAdmin(protected))
+	}
 	return root
 }
 

@@ -34,6 +34,7 @@ import (
 const imageRepository = "ghcr.io/tecnobrat/t3code-operator/"
 
 type options struct {
+	oidc            *webadmin.OIDC
 	env             environment.Config
 	imageRefresh    time.Duration
 	metricsAddr     string
@@ -102,6 +103,16 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	fs := flag.NewFlagSet("t3code-operator", flag.ContinueOnError)
 	// Validate after parsing so flag errors never echo a URL containing credentials.
 	var servers []string
+	var authMode, scopes string
+	var oidc webadmin.OIDCConfig
+	fs.StringVar(&authMode, "auth-mode", "headers", "Admin authentication: headers or oidc")
+	fs.StringVar(&oidc.Issuer, "oidc-issuer", "", "OIDC discovery issuer")
+	fs.StringVar(&oidc.ClientID, "oidc-client-id", "", "Confidential OIDC client ID (set OIDC_CLIENT_SECRET and SESSION_KEY)")
+	fs.StringVar(&oidc.RedirectURL, "oidc-redirect-url", "", "Registered operator callback URL ending in /oauth/callback")
+	fs.StringVar(&oidc.UsernameClaim, "oidc-username-claim", "preferred_username", "ID token claim matching environment owners")
+	fs.StringVar(&oidc.GroupsClaim, "oidc-groups-claim", "groups", "ID token string array containing group names")
+	fs.StringVar(&scopes, "oidc-scopes", "profile email", "Space-separated scopes in addition to openid")
+	fs.DurationVar(&oidc.Duration, "session-duration", 15*time.Minute, "Maximum OIDC session duration")
 	fs.Func("mcp-server", "name=https://host/path MCP server managed in every environment, repeatable", func(v string) error {
 		servers = append(servers, v)
 		return nil
@@ -132,7 +143,28 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 
 	var err error
 	o.env.MCPServers, err = parseMCPServers(servers)
-	errs := []error{o.env.Validate(), err}
+	errs := []error{err}
+	switch authMode {
+	case "headers":
+		fs.Visit(func(f *flag.Flag) {
+			if strings.HasPrefix(f.Name, "oidc-") || f.Name == "session-duration" {
+				errs = append(errs, fmt.Errorf("--%s requires --auth-mode=oidc", f.Name))
+			}
+		})
+	case "oidc":
+		oidc.ClientSecret = getenv("OIDC_CLIENT_SECRET")
+		oidc.SessionKey = getenv("SESSION_KEY")
+		oidc.Scopes = strings.Fields(scopes)
+		o.oidc, err = webadmin.NewOIDC(oidc, o.env.HostnameSuffix, o.adminGroup)
+		if err != nil {
+			errs = append(errs, err)
+		} else {
+			o.env.OIDCURL = o.oidc.Origin()
+		}
+	default:
+		errs = append(errs, errors.New("--auth-mode must be headers or oidc"))
+	}
+	errs = append(errs, o.env.Validate())
 	if o.adminGroup == "" {
 		errs = append(errs, errors.New("--admin-group or ADMIN_GROUP is required"))
 	}
@@ -160,6 +192,7 @@ func setup(mgr manager.Manager, o options) error {
 		return err
 	}
 	if err := mgr.Add(&webadmin.Server{
+		OIDC:            o.oidc,
 		Addr:            o.webAddr,
 		Client:          apiClient,
 		AdminGroup:      o.adminGroup,

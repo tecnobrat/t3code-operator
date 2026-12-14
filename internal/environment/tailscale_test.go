@@ -16,6 +16,7 @@ import (
 
 func TestTailscaleOptIn(t *testing.T) {
 	env, cfg := testEnv(), validConfig()
+	cfg.OIDCURL = "https://admin.example.com"
 	env.Spec.EnableCloudConnectors = true
 	base := podSpec(env, cfg, "image")
 	render := func() (corev1.PodSpec, []PolicyFile) {

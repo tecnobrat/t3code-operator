@@ -99,6 +99,10 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 		pullSecrets = []corev1.LocalObjectReference{{Name: cfg.ImagePullSecret}}
 	}
 
+	identity := corev1.EnvVar{Name: "T3CODE_ADMIN_USER_HEADER", Value: cfg.UserHeader}
+	if cfg.OIDCURL != "" {
+		identity = corev1.EnvVar{Name: "T3CODE_ADMIN_OIDC_URL", Value: cfg.OIDCURL}
+	}
 	// Explicit API server defaults keep CreateOrUpdate from seeing a difference, and updating, on every reconcile.
 	pod := corev1.PodSpec{
 		Hostname:                      env.Name,
@@ -150,11 +154,11 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 					{Name: "T3CODE_ADMIN_OWNER", Value: Owner(env)},
 					{Name: "T3CODE_ADMIN_BASE_URL", Value: URL(env, cfg)},
 					{Name: "T3CODE_ADMIN_BASE_PATH", Value: AdminPathPrefix},
-					{Name: "T3CODE_ADMIN_LISTEN", Value: fmt.Sprintf(":%d", AdminPort)},
+					{Name: "T3CODE_ADMIN_LISTEN", Value: fmt.Sprintf(":%d", cfg.adminPort())},
 					{Name: "T3CODE_ADMIN_T3_BASE_DIR", Value: T3BaseDir},
-					{Name: "T3CODE_ADMIN_USER_HEADER", Value: cfg.UserHeader},
+					identity,
 				},
-				Ports: []corev1.ContainerPort{{Name: "admin", ContainerPort: AdminPort, Protocol: corev1.ProtocolTCP}},
+				Ports: []corev1.ContainerPort{{Name: "admin", ContainerPort: cfg.adminPort(), Protocol: corev1.ProtocolTCP}},
 				ReadinessProbe: readinessProbe(corev1.ProbeHandler{HTTPGet: &corev1.HTTPGetAction{
 					Path:   AdminHealthzPath,
 					Port:   intstr.FromString("admin"),
@@ -246,12 +250,16 @@ func homeMounts() []corev1.VolumeMount {
 	return []corev1.VolumeMount{{Name: HomeClaimName, MountPath: HomeDir}}
 }
 
-func MutateService(svc *corev1.Service, env *t3codev1alpha1.T3Environment) {
+func MutateService(svc *corev1.Service, env *t3codev1alpha1.T3Environment, cfg Config) {
+	target := intstr.FromString("admin")
+	if cfg.OIDCURL != "" {
+		target = intstr.FromInt32(cfg.adminPort())
+	}
 	svc.Labels = withLabels(svc.Labels, Labels(env))
 	svc.Spec.Selector = Labels(env)
 	svc.Spec.Ports = []corev1.ServicePort{
 		{Name: "http", Port: ServerPort, TargetPort: intstr.FromString("http"), Protocol: corev1.ProtocolTCP},
-		{Name: "admin", Port: AdminPort, TargetPort: intstr.FromString("admin"), Protocol: corev1.ProtocolTCP},
+		{Name: "admin", Port: cfg.adminPort(), TargetPort: target, Protocol: corev1.ProtocolTCP},
 	}
 }
 
@@ -336,7 +344,7 @@ func MutateHTTPRoute(route *gatewayv1.HTTPRoute, env *t3codev1alpha1.T3Environme
 					},
 					Method: ptr.To(gatewayv1.HTTPMethodGet),
 				}},
-				BackendRefs: serviceBackend(AdminPort),
+				BackendRefs: serviceBackend(cfg.adminPort()),
 			},
 			{
 				Matches: []gatewayv1.HTTPRouteMatch{{
@@ -346,7 +354,7 @@ func MutateHTTPRoute(route *gatewayv1.HTTPRoute, env *t3codev1alpha1.T3Environme
 					},
 				}},
 				Filters:     adminFilters(cfg),
-				BackendRefs: serviceBackend(AdminPort),
+				BackendRefs: serviceBackend(cfg.adminPort()),
 			},
 			{
 				Matches: []gatewayv1.HTTPRouteMatch{{

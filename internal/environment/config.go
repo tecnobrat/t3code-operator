@@ -7,13 +7,15 @@ import (
 )
 
 type Config struct {
-	DefaultImage             string
-	NightlyImage             string
-	HostnameSuffix           string
-	GatewayName              string
-	GatewayNamespace         string
-	ImagePullSecret          string
-	MCPServers               map[string]string
+	OIDCURL          string
+	DefaultImage     string
+	NightlyImage     string
+	HostnameSuffix   string
+	GatewayName      string
+	GatewayNamespace string
+	ImagePullSecret  string
+	MCPServers       map[string]string
+
 	TailscaleRequiredTailnet string
 
 	// UserHeader and GroupsHeader name the identity headers the auth layer in front of the gateway sets.
@@ -45,10 +47,22 @@ func (c Config) IngressSourceNamespace() string {
 
 func (c Config) TraefikForwardAuth() bool { return c.TraefikForwardAuthURL != "" }
 
+// A distinct Service port and target keep an unfiltered OIDC route from reaching
+// header-trusting pods during a rolling change of authentication mode.
+func (c Config) adminPort() int32 {
+	if c.OIDCURL != "" {
+		return 3775
+	}
+	return AdminPort
+}
+
 var tailnetID = regexp.MustCompile(`^T[[:alnum:]]+$`)
 
 func (c Config) Validate() error {
 	var errs []error
+	if c.OIDCURL != "" && c.TraefikForwardAuth() {
+		errs = append(errs, errors.New("OIDC cannot be combined with --traefik-forward-auth-url"))
+	}
 	if c.TailscaleRequiredTailnet != "" && !tailnetID.MatchString(c.TailscaleRequiredTailnet) {
 		errs = append(errs, errors.New("--tailscale-required-tailnet must be a single tailnet ID such as T123456CNTRL"))
 	}

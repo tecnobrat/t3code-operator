@@ -38,8 +38,8 @@ each one. [Cloud connectors](#opt-in-to-cloud-connectors) are off by default.
 - **Kubernetes** with a default StorageClass, or a StorageClass you name per environment.
 - **[Gateway API](https://gateway-api.sigs.k8s.io/)** CRDs and a Gateway for the environment routes.
 - **A CNI that enforces NetworkPolicy.** Without it, environment pods are reachable from anywhere in the cluster.
-- **An authentication layer in front of the Gateway** that logs users in and sets identity headers. Examples are a
-  load balancer with OIDC, or a forwardAuth proxy such as oauth2-proxy. See [Security model](#security-model).
+- **Admin authentication** through [native OpenID Connect](#native-openid-connect) or an external authenticator
+  that sets trusted identity headers (the default). See [Security model](#security-model).
 - **Traefik CRDs**, only if you use `--traefik-forward-auth-url`.
 
 ## Install
@@ -103,6 +103,44 @@ your Gateway and the namespace your gateway's proxies run in.
 
 [`examples/traefik-forwardauth`](examples/traefik-forwardauth) is a complete overlay for Traefik with forwardAuth. It
 adds a Middleware and attaches it to the web admin route.
+
+### Native OpenID Connect
+
+Use [the OIDC overlay](examples/oidc/kustomization.yaml) with one confidential client for the entire installation.
+The operator handles sign-in for both admin pages. The T3 Code route at `/` on each environment keeps its existing
+device authentication.
+
+1. Register the exact callback `https://t3.example.com/oauth/callback` using the public operator web hostname.
+   Enable authorization code flow with S256 PKCE, a client secret and asymmetric ID token signing. Grant application
+   access to environment owners as well as administrators. Only members of `--admin-group` can use the operator UI.
+2. Map an ID token string claim to the existing environment owners and a string array claim to group names. Choose a
+   unique, non-reassignable identifier. If you use `email`, the token must include `email_verified: true`. A missing
+   groups claim grants no operator access. The operator reads the ID token directly and does not call UserInfo.
+3. Supply a Secret named `t3code-oidc` in the operator namespace through your secret manager. Its `client-secret`
+   value is the provider credential. Its `session-key` value is **standard base64 text encoding 32 random bytes**,
+   independent of the client secret. Use that text as the string value before Kubernetes Secret data encoding.
+   Restart the operator after rotating either value.
+4. Set the issuer, client ID and redirect URL in the overlay. Use HTTPS throughout and preserve the public Host
+   header. Environment pods must be able to reach the operator's public HTTPS URL and trust its certificate.
+   Keep callback query strings and authentication cookies out of access logs.
+
+For an existing installation, upgrade pinned and custom environment images to an OIDC-capable sidecar first. Switching
+mode recreates environment pods. Older sidecars cannot start in native mode, which can also make the environment
+unavailable. Switch from the forwardAuth overlay to the OIDC overlay and remove external authentication from the
+admin routes only when the corresponding workloads are ready. Do not combine native mode with
+`--traefik-forward-auth-url`. To roll back, restore external protection before enabling header mode.
+
+The operator uses an encrypted, host-only session cookie. Opening `/_admin` redirects through the operator, which
+checks the current owner and issues a browser-bound, single-use code valid for up to one minute. The sidecar
+redeems it over HTTPS and sets a cookie scoped to `/_admin` with the same absolute deadline. Only the operator
+receives the Secret. A sidecar restart repeats the handoff. Keep one operator replica, as pending codes are in
+memory. If it restarts during a handoff, reopen `/_admin`. Existing operator sessions survive a restart with the same
+key and settings.
+
+Sessions expire after 15 minutes by default or at ID token expiry, whichever comes first. The next page visit starts
+a fresh authorization request, usually without a prompt if the provider session is still active. Expired submissions
+are rejected and must be retried after signing in. Changes at the provider take effect when it next supplies updated
+claims. There is no immediate session revocation or provider logout propagation.
 
 ## Create an environment
 
@@ -281,6 +319,14 @@ Operator flags:
 | `--hostname-suffix` | required | Appended to the environment name to form its hostname, such as `.t3.example.com` |
 | `--gateway-name`, `--gateway-namespace` | required | The Gateway that environment routes attach to |
 | `--admin-group` (or `ADMIN_GROUP`) | required | Group allowed into the web admin |
+| `--auth-mode` | `headers` | Admin authentication mode, `headers` or `oidc` |
+| `--oidc-issuer` | required in OIDC mode | HTTPS issuer URL for discovery |
+| `--oidc-client-id` | required in OIDC mode | Confidential client ID, with `OIDC_CLIENT_SECRET` and `SESSION_KEY` supplied separately |
+| `--oidc-redirect-url` | required in OIDC mode | Exact operator HTTPS callback ending in `/oauth/callback` |
+| `--oidc-username-claim` | `preferred_username` | ID token claim matching the owner |
+| `--oidc-groups-claim` | `groups` | ID token claim containing group names |
+| `--oidc-scopes` | `profile email` | Space-separated scopes in addition to `openid`. Add `groups` if the provider requires it. |
+| `--session-duration` | `15m` | Maximum OIDC session lifetime |
 | `--user-header` | `X-Forwarded-User` | Request header with the authenticated username |
 | `--groups-header` | `X-Forwarded-Groups` | Request header with the user's groups |
 | `--groups-separator` | `,` | Separator between groups in `--groups-header` |
@@ -305,7 +351,7 @@ subnets.
 Each environment runs AI coding agents with a shell, network access and the user's credentials. Treat it like that
 user's workstation, and anyone who can reach its admin page as able to act as that user.
 
-- **The identity headers are the trust boundary.** `/_admin` and the web admin believe whatever username and groups
+- **In header mode the identity headers are the trust boundary.** `/_admin` and the web admin believe whatever username and groups
   arrive in `--user-header` and `--groups-header`. Your auth layer must set those headers itself and remove any
   client-supplied copies. Never expose the pods or the operator's web port without it.
 - **NetworkPolicy limits direct ingress.** Each environment's NetworkPolicy only admits `--ingress-namespace` and

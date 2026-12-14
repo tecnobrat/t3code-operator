@@ -13,16 +13,16 @@ reached at `/_admin` (except `GET /_admin/healthz`, which stays unauthenticated 
 shares the home volume and drives `t3 auth` to mint pairing links and revoke sessions for the owner (`spec.owner`,
 defaulting to the resource name).
 
-Authentication is the cluster operator's choice, not the operator's: whatever sits in front of the gateway (a load
-balancer with OIDC, a forwardAuth proxy, ...) authenticates the user and sets identity headers, whose names are flags
-(`--user-header`, `--groups-header`). The sidecar and the web admin only trust those headers. Optional integrations
+Admin authentication defaults to trusted identity headers from an external authenticator. With `--auth-mode=oidc`
+the operator web admin authenticates both UIs, and the owner sidecar redeems a single-use code over HTTPS. Keep
+OAuth credentials and the operator session key out of environment pods. Optional integrations
 stay opt-in flags: `--traefik-forward-auth-url` makes the operator create a Traefik forwardAuth Middleware per
 environment (only then does it need the Traefik CRD), and `--route-annotation` stamps annotations onto every
 environment route.
 
 Layout: `api/v1alpha1` (types; markers drive generated CRD/RBAC), `internal/environment` (pure object builders),
-`internal/controller` (reconciler + envtest suite), `cmd/operator`, `internal/webadmin` (operator web admin, trusting
-the same identity headers except on `GET /healthz`), `cmd/admin` + `internal/admin` (admin sidecar),
+`internal/controller` (reconciler + envtest suite), `cmd/operator`, `internal/webadmin` (operator web admin and OIDC login,
+with public `GET /healthz`), `cmd/admin` + `internal/admin` (admin sidecar),
 `internal/ui` (stylesheet and template helpers both admin UIs embed), `deploy/` (the generic kustomize install base),
 `examples/` (overlays for optional integrations),
 `images/environment` (the per-user environment image, built once per `spec.channel`: `environment` from the stable
