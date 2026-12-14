@@ -536,6 +536,9 @@ func TestMutateDeploymentAdminSidecar(t *testing.T) {
 	d := &appsv1.Deployment{}
 	MutateDeployment(d, testEnv(), validConfig(), Image(testEnv(), validConfig()))
 
+	if shared := d.Spec.Template.Spec.ShareProcessNamespace; shared == nil || !*shared {
+		t.Error("admin must see the server PID to revoke sessions")
+	}
 	if got := d.Spec.Template.Spec.Containers[0].Name; got != WorkloadName {
 		t.Errorf("first container = %q, want %q", got, WorkloadName)
 	}

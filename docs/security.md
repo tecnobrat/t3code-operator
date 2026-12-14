@@ -42,8 +42,10 @@ tailnet the bundled daemon can join, but users with a shell can still run their 
   service account token. They are not a sandbox against a determined user on the same node.
 - **The operator's permissions are cluster-wide.** It creates namespaces and manages Services, Deployments, PVCs,
   NetworkPolicies and HTTPRoutes in them.
-- **Secrets stay where they're needed.** OIDC client credentials and the session key are only given to the operator.
-  Git credentials are mounted only in the T3 Code container of the environment that references them.
+- **The two containers share a process namespace.** The admin sidecar needs to see the T3 Code server's PID to
+  revoke sessions through the running server. Both containers run as the same user and can see each other's
+  processes and access files through `/proc`, including Git credentials mounted only in the T3 Code container.
+  OIDC client credentials and the session key stay in the operator.
 - **MCP URLs are not secret.** Never put credentials in `--mcp-server` or `spec.mcpServers`; users sign in through
   T3 Code.
 

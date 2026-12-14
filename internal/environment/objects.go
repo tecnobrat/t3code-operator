@@ -115,7 +115,9 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 		AutomountServiceAccountToken:  ptr.To(false),
 		// Service links would inject T3CODE_PORT=tcp://... for the `t3code` Service, which T3 Code reads as its port.
 		EnableServiceLinks: ptr.To(false),
-		ImagePullSecrets:   pullSecrets,
+		// The admin sidecar's "t3 auth session revoke" checks the server PID before sending it the revocation.
+		ShareProcessNamespace: ptr.To(true),
+		ImagePullSecrets:      pullSecrets,
 		SecurityContext: &corev1.PodSecurityContext{
 			RunAsNonRoot: ptr.To(true),
 			RunAsUser:    ptr.To(int64(UserID)),
