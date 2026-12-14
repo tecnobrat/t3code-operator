@@ -112,6 +112,40 @@ func TestReconcileWithoutForwardAuthRemovesOnlyControlledMiddleware(t *testing.T
 	}
 }
 
+func TestReconcileRetriesFailedMiddlewareCleanup(t *testing.T) {
+	ctx := t.Context()
+	env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "alice", UID: "current"}}
+	c := fake.NewClientBuilder().WithScheme(NewScheme()).WithObjects(env).
+		WithStatusSubresource(&t3codev1alpha1.T3Environment{}).Build()
+	r := &T3EnvironmentReconciler{Client: c, Scheme: c.Scheme(), Config: testCfg}
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(env)}
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+
+	r.Config.TraefikForwardAuthURL = ""
+	r.Client = interceptor.NewClient(c, interceptor.Funcs{
+		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			if obj.GetObjectKind().GroupVersionKind() == environment.MiddlewareGVK {
+				return apierrors.NewForbidden(schema.GroupResource{Group: "traefik.io", Resource: "middlewares"}, obj.GetName(), nil)
+			}
+			return c.Delete(ctx, obj, opts...)
+		},
+	})
+	if _, err := r.Reconcile(ctx, req); !apierrors.IsForbidden(err) {
+		t.Fatalf("expected forbidden deletion to trigger a retry, got %v", err)
+	}
+
+	r.Client = c
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	mw := environment.NewMiddleware(environment.NamespaceName(env))
+	if err := c.Get(ctx, client.ObjectKeyFromObject(mw), mw); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected retry to remove Middleware, got %v", err)
+	}
+}
+
 func TestReconcileConflictIsRetriedWithoutErrorStatus(t *testing.T) {
 	ctx := context.Background()
 	env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "carol"}}
