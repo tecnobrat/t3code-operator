@@ -7,11 +7,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
 
 type Config struct {
+	OIDCURL    string
 	Owner      string
 	UserHeader string
 	BaseURL    string
@@ -23,6 +25,7 @@ type Config struct {
 
 func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	cfg := Config{
+		OIDCURL:    getenv("T3CODE_ADMIN_OIDC_URL"),
 		Owner:      getenv("T3CODE_ADMIN_OWNER"),
 		UserHeader: getenv("T3CODE_ADMIN_USER_HEADER"),
 		BaseURL:    getenv("T3CODE_ADMIN_BASE_URL"),
@@ -34,7 +37,6 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	var errs []error
 	for _, required := range []struct{ name, value string }{
 		{"T3CODE_ADMIN_OWNER", cfg.Owner},
-		{"T3CODE_ADMIN_USER_HEADER", cfg.UserHeader},
 		{"T3CODE_ADMIN_BASE_URL", cfg.BaseURL},
 		{"T3CODE_ADMIN_BASE_PATH", cfg.BasePath},
 		{"T3CODE_ADMIN_LISTEN", cfg.Listen},
@@ -45,12 +47,20 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("%s is required", required.name))
 		}
 	}
+	if cfg.OIDCURL == "" {
+		if cfg.UserHeader == "" {
+			errs = append(errs, errors.New("T3CODE_ADMIN_USER_HEADER is required"))
+		}
+	} else if u, err := url.Parse(cfg.OIDCURL); err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RequestURI() != "/" || u.Fragment != "" || cfg.UserHeader != "" {
+		errs = append(errs, errors.New("expected an HTTPS operator origin and no identity header in OIDC mode"))
+	}
 	return cfg, errors.Join(errs...)
 }
 
 func Run(ctx context.Context, ln net.Listener, cfg Config, t3 T3, git Git, log *slog.Logger) error {
 	server := &Server{
-		Owner: cfg.Owner, UserHeader: cfg.UserHeader, BasePath: cfg.BasePath,
+		OIDCURL: cfg.OIDCURL,
+		Owner:   cfg.Owner, UserHeader: cfg.UserHeader, BasePath: cfg.BasePath,
 		Hostname: strings.TrimPrefix(cfg.BaseURL, "https://"),
 		T3:       t3, Git: git, Log: log,
 	}
