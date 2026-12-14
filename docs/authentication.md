@@ -38,6 +38,10 @@ returns must match `--user-header` and `--groups-header` and the Middleware's `a
 uses `X-Forwarded-User` and `X-Forwarded-Groups`. oauth2-proxy with `--set-xauthrequest` returns
 `X-Auth-Request-User` and `X-Auth-Request-Groups` instead, so change all three to match.
 
+When you remove `--traefik-forward-auth-url`, the operator detaches the filter from each environment route and
+deletes the `t3code-auth` Middleware if that environment controls it. The overlay manages the web admin Middleware
+separately.
+
 ### AWS Application Load Balancer
 
 An ALB that authenticates with OIDC sends the user's identity in `x-amzn-oidc-identity`:
