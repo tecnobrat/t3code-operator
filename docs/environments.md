@@ -53,6 +53,13 @@ alice   https://alice.t3.example.com   True    latest
 
 Administrators can also create environments from the [web admin](architecture.md#the-web-admin).
 
+<details>
+<summary>View Alice's environment settings in the web admin</summary>
+
+![Alice's storage, T3 Code version, CPU and memory settings, and Tailscale option](screenshots/environment-settings.png)
+
+</details>
+
 ## Pair a device
 
 1. Open `https://alice<hostname-suffix>/_admin` and name the device so you can identify it later.
@@ -60,9 +67,25 @@ Administrators can also create environments from the [web admin](architecture.md
    the URL or token, or retry opening the desktop app.
 3. Use **Pair another** for each additional device.
 
-Every option uses the same single-use token, which expires after five minutes. Revoke lost devices from `/_admin`.
+Every option uses the same single-use token, which expires after five minutes. Keep the link, QR code and token private.
 
-Then add coding agents from T3 Code's provider settings. Their logins persist on the home volume.
+<details>
+<summary>See the pairing options for a phone</summary>
+
+![Pairing page with a sample QR code, URL and nonfunctional token](screenshots/pairing-qr.png)
+
+[View the device naming form on a phone](screenshots/pair-device-mobile.png)
+
+</details>
+
+After pairing, add coding agents from T3 Code's provider settings. Their logins persist on the home volume.
+
+### Revoke a device
+
+Open `/_admin` and find the device under **Paired devices**. Check its name and last connection time, then
+choose **Revoke** to remove its access.
+
+![Paired devices with last connection times, expiration dates and Revoke buttons](screenshots/paired-devices.png)
 
 ## Install development tools
 
