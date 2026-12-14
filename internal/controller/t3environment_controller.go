@@ -135,7 +135,9 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 	cm := &corev1.ConfigMap{ObjectMeta: objectMeta(environment.PolicyName)}
 	if len(policyFiles) > 0 {
 		if err := r.ensureOwned(ctx, env, cm, func() error {
-			if cm.UID != "" && !metav1.IsControlledBy(cm, env) {
+			// SetControllerReference rejects other controllers but accepts a recreated environment
+			// with the same name. Also protect existing ConfigMaps without a controller.
+			if cm.UID != "" && metav1.GetControllerOf(cm) == nil {
 				return fmt.Errorf("ConfigMap %s is not controlled by this environment", cm.Name)
 			}
 			environment.MutatePolicy(cm, env, policyFiles)

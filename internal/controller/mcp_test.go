@@ -255,4 +255,15 @@ func TestMCPPolicyLeavesUnownedConfigMapAlone(t *testing.T) {
 	if err := c.Get(ctx, client.ObjectKeyFromObject(cm), got); err != nil || got.Data["existing"] != "keep" {
 		t.Fatalf("unexpected ConfigMap %v, err = %v", got, err)
 	}
+	other := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "another", UID: "another"}}
+	got.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(other, t3codev1alpha1.GroupVersion.WithKind("T3Environment"))}
+	if err := c.Update(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Reconcile(ctx, req); err == nil {
+		t.Fatal("expected an ownership error for another controller")
+	}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(cm), got); err != nil || got.Data["existing"] != "keep" || controllerUID(got) != other.UID {
+		t.Fatalf("modified another controller's ConfigMap %v, err = %v", got, err)
+	}
 }

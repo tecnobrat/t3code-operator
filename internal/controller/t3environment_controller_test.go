@@ -459,6 +459,13 @@ func TestReconcileRecreateAdoptsRetainedData(t *testing.T) {
 		if controllerUID(d) != second.UID {
 			return fmt.Errorf("deployment controller = %s, want %s", controllerUID(d), second.UID)
 		}
+		cm := &corev1.ConfigMap{}
+		if err := k8sClient.Get(ctx, key(ns, environment.PolicyName), cm); err != nil {
+			return err
+		}
+		if controllerUID(cm) != second.UID {
+			return fmt.Errorf("policy controller = %s, want %s", controllerUID(cm), second.UID)
+		}
 		return nil
 	})
 
