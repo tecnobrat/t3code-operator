@@ -64,6 +64,41 @@ Every option uses the same single-use token, which expires after five minutes. R
 
 Then add coding agents from T3 Code's provider settings. Their logins persist on the home volume.
 
+## Install development tools
+
+The standard environment images include [mise](https://mise.jdx.dev/dev-tools/). You can use mise in T3 Code
+without changing your repositories or installing it on your own computer. Your teammates can keep using
+their preferred tools.
+
+### Set personal defaults
+
+Open a terminal in T3 Code and choose the tools you want available across your projects.
+
+```sh
+mise use --global node@lts go@latest ruby@latest
+```
+
+Here, `--global` means your user account in this environment. The command installs the tools and saves your
+choices in `~/.config/mise/config.toml`. You can also edit that file directly and run `mise install` from your
+home directory. Your settings and tools survive restarts and image upgrades.
+
+### Share versions with your team (optional)
+
+If everyone on a project needs the same tool versions, we recommend committing a `mise.toml` to the repository.
+For example, run this from the project root to record the exact versions of Node.js and Go that mise installs.
+
+```sh
+mise use --pin node@lts go@latest
+```
+
+After cloning the repository, review the configuration. If you trust it, run `mise install` to get the same
+versions. The project's versions override your personal defaults only while you work in that project.
+
+### System dependencies
+
+Some builds also need system libraries or headers. Environments run as a non-root user, so ask your administrator
+to include any missing system packages in a [custom image](#choose-a-t3-code-version).
+
 ## Choose a T3 Code version
 
 | Goal | Spec | Example |
