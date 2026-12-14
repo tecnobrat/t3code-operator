@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -125,9 +126,11 @@ func TestSetupRegistersControllerAndWebAdmin(t *testing.T) {
 }
 
 func TestMCPServerFlags(t *testing.T) {
-	args := append(requiredArgs, "--admin-group=ops",
+	args := slices.Concat(requiredArgs, []string{
+		"--admin-group=ops",
 		"--mcp-server=company=https://company.test/mcp",
-		"--mcp-server=team_1=https://mcp.test:8443/team?scope=tools")
+		"--mcp-server=team_1=https://mcp.test:8443/team?scope=tools",
+	})
 	o, err := parseOptions(args, env(nil))
 	if err != nil {
 		t.Fatal(err)

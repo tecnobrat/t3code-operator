@@ -62,7 +62,7 @@ func MountPolicy(pod *corev1.PodSpec, policy string) {
 		VolumeSource: corev1.VolumeSource{
 			ConfigMap: &corev1.ConfigMapVolumeSource{
 				LocalObjectReference: corev1.LocalObjectReference{Name: PolicyName},
-				DefaultMode:          ptr.To(int32(corev1.ConfigMapVolumeSourceDefaultMode)),
+				DefaultMode:          ptr.To(corev1.ConfigMapVolumeSourceDefaultMode),
 				Items:                []corev1.KeyToPath{{Key: policyKey(policy), Path: "policy.json"}},
 			},
 		},

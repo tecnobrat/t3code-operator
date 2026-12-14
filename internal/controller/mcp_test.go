@@ -110,8 +110,10 @@ func TestMCPPolicyLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, func() error {
-		if err := k8sClient.Get(ctx, cmKey, &corev1.ConfigMap{}); !apierrors.IsNotFound(err) {
-			return fmt.Errorf("expected ConfigMap removal, got %v", err)
+		if err := k8sClient.Get(ctx, cmKey, &corev1.ConfigMap{}); err == nil {
+			return fmt.Errorf("policy ConfigMap still exists")
+		} else if !apierrors.IsNotFound(err) {
+			return err
 		}
 		next := &appsv1.Deployment{}
 		if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(d), next); err != nil {
