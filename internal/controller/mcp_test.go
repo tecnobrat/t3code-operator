@@ -40,9 +40,87 @@ func TestRejectsInvalidMCPServers(t *testing.T) {
 	}
 }
 
+func TestCloudConnectorOptIn(t *testing.T) {
+	ctx := t.Context()
+	env := createEnvironment(t, "cloud-connectors")
+	ns := environment.NamespaceName(env)
+	cmKey := key(ns, environment.PolicyName)
+	check := func(want map[string]string) {
+		t.Helper()
+		eventually(t, func() error {
+			d := &appsv1.Deployment{}
+			if err := k8sClient.Get(ctx, key(ns, environment.WorkloadName), d); err != nil {
+				return err
+			}
+			pod := d.Spec.Template.Spec
+			mounts := pod.Containers[0].VolumeMounts
+			if len(mounts) != 1+len(want) || len(pod.Containers[1].VolumeMounts) != 1 {
+				return fmt.Errorf("unexpected mounts: %v", mounts)
+			}
+			cm := &corev1.ConfigMap{}
+			err := k8sClient.Get(ctx, cmKey, cm)
+			if len(want) == 0 {
+				if err != nil && !apierrors.IsNotFound(err) {
+					return err
+				}
+				if err == nil || len(pod.Volumes) != 1 {
+					return fmt.Errorf("policy ConfigMap or volume still present")
+				}
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if len(cm.Data) != len(want) || len(pod.Volumes) != 2 || pod.Volumes[1].ConfigMap == nil {
+				return fmt.Errorf("unexpected policy: %v, %v", cm.Data, pod.Volumes)
+			}
+			files := make(map[string]string)
+			for _, item := range pod.Volumes[1].ConfigMap.Items {
+				files[item.Path] = cm.Data[item.Key]
+			}
+			for _, mount := range mounts[1:] {
+				content, ok := want[mount.MountPath]
+				if !ok || !mount.ReadOnly || mount.Name != environment.PolicyName || !strings.Contains(files[mount.SubPath], content) {
+					return fmt.Errorf("unexpected policy mount: %+v, files: %v", mount, files)
+				}
+			}
+			return nil
+		})
+	}
+	patchSpec := func(enabled bool) {
+		t.Helper()
+		patch := client.MergeFrom(env.DeepCopy())
+		env.Spec.EnableCloudConnectors = enabled
+		if err := k8sClient.Patch(ctx, env, patch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]string{
+		"/etc/claude-code/managed-settings.d/10-t3code.json": `{"disableClaudeAiConnectors":true}`,
+		"/etc/codex/requirements.toml":                       "[features]\napps = false\n",
+	}
+	check(want)
+	patchSpec(true)
+	check(nil)
+	patchSpec(false)
+	check(want)
+
+	const endpoint = "https://team.test/mcp"
+	patch := client.MergeFrom(env.DeepCopy())
+	env.Spec.MCPServers = map[string]t3codev1alpha1.MCPServer{"team": {URL: endpoint}}
+	if err := k8sClient.Patch(ctx, env, patch); err != nil {
+		t.Fatal(err)
+	}
+	want["/etc/t3code/policy.json"] = endpoint
+	check(want)
+	patchSpec(true)
+	check(map[string]string{"/etc/t3code/policy.json": endpoint})
+}
+
 func TestMCPPolicyLifecycle(t *testing.T) {
 	ctx := t.Context()
 	env := createEnvironment(t, "mcp-lifecycle", func(e *t3codev1alpha1.T3Environment) {
+		e.Spec.EnableCloudConnectors = true
 		e.Spec.MCPServers = map[string]t3codev1alpha1.MCPServer{"team_1": {URL: "https://mcp.test:8443/team?scope=tools"}}
 	})
 	ns := environment.NamespaceName(env)
@@ -159,6 +237,7 @@ func TestMCPConflictDoesNotBlockSuspension(t *testing.T) {
 func TestMCPPolicyLeavesUnownedConfigMapAlone(t *testing.T) {
 	ctx := t.Context()
 	env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "other", UID: "test"}}
+	env.Spec.EnableCloudConnectors = true
 	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
 		Namespace: environment.NamespaceName(env), Name: environment.PolicyName, UID: "foreign",
 	}, Data: map[string]string{"existing": "keep"}}
@@ -175,5 +254,16 @@ func TestMCPPolicyLeavesUnownedConfigMapAlone(t *testing.T) {
 	got := &corev1.ConfigMap{}
 	if err := c.Get(ctx, client.ObjectKeyFromObject(cm), got); err != nil || got.Data["existing"] != "keep" {
 		t.Fatalf("unexpected ConfigMap %v, err = %v", got, err)
+	}
+	other := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "another", UID: "another"}}
+	got.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(other, t3codev1alpha1.GroupVersion.WithKind("T3Environment"))}
+	if err := c.Update(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Reconcile(ctx, req); err == nil {
+		t.Fatal("expected an ownership error for another controller")
+	}
+	if err := c.Get(ctx, client.ObjectKeyFromObject(cm), got); err != nil || got.Data["existing"] != "keep" || controllerUID(got) != other.UID {
+		t.Fatalf("modified another controller's ConfigMap %v, err = %v", got, err)
 	}
 }

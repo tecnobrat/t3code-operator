@@ -70,6 +70,11 @@ spec:
                   name the user sets in T3 Code's own settings takes precedence.
                 maxLength: 64
                 type: string
+              enableCloudConnectors:
+                description: |-
+                  EnableCloudConnectors lets Claude Code and Codex load connectors from the user's claude.ai and ChatGPT
+                  accounts. Defaults to false. T3 Code's MCP servers are unaffected.
+                type: boolean
               git:
                 description: Git configures commit identity and GitHub access at environment
                   startup.

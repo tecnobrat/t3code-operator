@@ -8,9 +8,9 @@ import (
 	t3codev1alpha1 "github.com/tecnobrat/t3code-operator/api/v1alpha1"
 )
 
-func TestMCPPolicy(t *testing.T) {
+func TestT3Policy(t *testing.T) {
 	env, cfg := testEnv(), validConfig()
-	if policy, err := MCPPolicy(env, cfg); err != nil || policy != "" {
+	if policy, err := t3Policy(env, cfg); err != nil || policy != "" {
 		t.Fatalf("unconfigured policy = %q, err = %v", policy, err)
 	}
 	cfg.MCPServers = map[string]string{"litellm": "https://litellm.example.com/mcp"}
@@ -31,7 +31,7 @@ func TestMCPPolicy(t *testing.T) {
 		"litellm": {URL: "https://other.example.com/mcp"},
 		"team":    {URL: "https://team.example.com/mcp"},
 	}
-	policy, err := MCPPolicy(env, cfg)
+	policy, err := t3Policy(env, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestMCPPolicy(t *testing.T) {
 		t.Fatalf("policy = %s, want %s, err = %v", policy, want, err)
 	}
 	delete(env.Spec.MCPServers, "litellm")
-	if same, err := MCPPolicy(env, cfg); err != nil || same != policy {
+	if same, err := t3Policy(env, cfg); err != nil || same != policy {
 		t.Fatalf("removing the shadowed entry changed the policy to %s, err = %v", same, err)
 	}
 }

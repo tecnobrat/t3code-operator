@@ -31,7 +31,7 @@ itself, which carry the label `app.kubernetes.io/managed-by: t3code-admin`. Envi
 
 The environment image includes T3 Code, [mise](https://mise.jdx.dev), the GitHub CLI and common build tools. It does
 not include any coding agents. Install and sign in to them from T3 Code's provider settings, which walk you through
-each one.
+each one. [Cloud connectors](#opt-in-to-cloud-connectors) are off by default.
 
 ## Prerequisites
 
@@ -174,10 +174,31 @@ the operator flags, the operator URL wins and the `MCPServerConflict` status con
 
 With any managed servers, the operator enables T3 Code's Labs MCP gateway and locks each named entry using
 [managed policy](https://t3.codes/docs/managed-policy). Users can still add other servers in Settings → Tools.
-The `t3code-policy` ConfigMap mounts read-only at `/etc/t3code/policy.json` in the T3 container. Changes to the
-effective policy restart that environment. Removing the last managed server removes the policy and restores the
-user's own settings. Check that pinned and custom images support these policy settings before rollout, since
+The operator mounts `/etc/t3code/policy.json` read-only from the `t3code-policy` ConfigMap in the T3 container.
+Changes to the effective policy restart that environment. Removing the last managed server removes that file
+and restores the user's own T3 settings.
+Check that pinned and custom images support these policy settings before rollout, since
 T3 Code can refuse to start on an unknown setting.
+
+### Opt in to cloud connectors
+
+By default, Claude Code and Codex skip connectors from your claude.ai and ChatGPT accounts, even in environments
+without managed MCP servers. This avoids duplicate tools when the same service is also configured in T3 Code.
+To allow both providers to load your account connectors, add this field to your own `T3Environment` in Git:
+
+```yaml
+spec:
+  enableCloudConnectors: true
+```
+
+Set it to `false` or remove it to turn cloud connectors off again. Either change restarts only your environment.
+Your sign-ins, personal configuration files and T3 Code MCP servers stay intact.
+
+The default uses two read-only files from `t3code-policy` in the T3 container. Claude Code reads
+`disableClaudeAiConnectors` from [managed settings](https://code.claude.com/docs/en/managed-settings)
+at `/etc/claude-code/managed-settings.d/10-t3code.json`. Codex reads `features.apps = false` from
+[`/etc/codex/requirements.toml`](https://developers.openai.com/codex/enterprise/managed-configuration/).
+Opting in removes both files and leaves connector availability up to each provider and your account settings.
 
 ## Git and GitHub
 

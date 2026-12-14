@@ -53,6 +53,11 @@ type T3EnvironmentSpec struct {
 	// +optional
 	MCPServers map[string]MCPServer `json:"mcpServers,omitempty"`
 
+	// EnableCloudConnectors lets Claude Code and Codex load connectors from the user's claude.ai and ChatGPT
+	// accounts. Defaults to false. T3 Code's MCP servers are unaffected.
+	// +optional
+	EnableCloudConnectors bool `json:"enableCloudConnectors,omitempty"`
+
 	// Suspend scales the environment to zero while keeping its data.
 	// +optional
 	Suspend bool `json:"suspend,omitempty"`
