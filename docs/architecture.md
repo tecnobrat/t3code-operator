@@ -60,12 +60,12 @@ with build provenance attestations.
 ### Why the environment image stays lean
 
 The image provides T3 Code, Git, the GitHub CLI, common build tools and [mise](https://mise.jdx.dev). We include
-mise so each project can choose its own runtimes and command-line tools. For example, two projects in the same
-environment can use different versions of Node.js, even though the base image already includes Node.js.
+mise so users can [install tools](environments.md#install-development-tools) without waiting for an image rebuild.
+This keeps the shared image smaller and reduces the number of runtime versions we maintain.
 
-Keeping those choices in each project's `mise.toml` lets teams share tool versions and upgrade on their own
-schedule. Users can [install tools](environments.md#install-development-tools) without waiting for an image
-rebuild. The shared image stays smaller and we maintain fewer runtime versions.
+Users can keep their entire mise configuration in their home directory. For example, they can choose a different
+version of Node.js from the one the image provides without changing any repositories. Teams that want to share
+tool versions can also check a `mise.toml` into a project.
 
 Users install and sign in to coding agents from T3 Code's provider settings. The image ships without agents,
 and their logins persist on the home volume.

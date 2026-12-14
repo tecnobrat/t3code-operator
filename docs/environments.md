@@ -66,21 +66,36 @@ Then add coding agents from T3 Code's provider settings. Their logins persist on
 
 ## Install development tools
 
-The standard environment images come with [mise](https://mise.jdx.dev/dev-tools/) ready to use. Open a terminal
-in T3 Code and change to your project directory. If the project already has a `mise.toml`, review its contents
-before trusting it, then run `mise install` to install the tools it declares.
+The standard environment images include [mise](https://mise.jdx.dev/dev-tools/). You can use mise in T3 Code
+without changing your repositories or installing it on your own computer. Your teammates can keep using
+their preferred tools.
 
-To add tools to a project, use `mise use`. This example installs the current Node.js LTS and the latest Go release.
-The `--pin` flag records their exact versions in `mise.toml`.
+### Set personal defaults
+
+Open a terminal in T3 Code and choose the tools you want available across your projects.
+
+```sh
+mise use --global node@lts go@latest ruby@latest
+```
+
+Here, `--global` means your user account in this environment. The command installs the tools and saves your
+choices in `~/.config/mise/config.toml`. You can also edit that file directly and run `mise install` from your
+home directory. Your settings and tools survive restarts and image upgrades.
+
+### Share versions with your team (optional)
+
+If everyone on a project needs the same tool versions, we recommend committing a `mise.toml` to the repository.
+For example, run this from the project root to record the exact versions of Node.js and Go that mise installs.
 
 ```sh
 mise use --pin node@lts go@latest
 ```
 
-Commit `mise.toml` to share those versions with your team. To set a personal default across projects, use
-`mise use --global ruby@latest`. A project's version takes precedence over your personal default.
+After cloning the repository, review the configuration. If you trust it, run `mise install` to get the same
+versions. The project's versions override your personal defaults only while you work in that project.
 
-By default, mise installs tools in your home directory, so they survive restarts and image upgrades.
+### System dependencies
+
 Some builds also need system libraries or headers. Environments run as a non-root user, so ask your administrator
 to include any missing system packages in a [custom image](#choose-a-t3-code-version).
 
