@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -48,7 +49,11 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 }
 
 func Run(ctx context.Context, ln net.Listener, cfg Config, t3 T3, git Git, log *slog.Logger) error {
-	server := &Server{Owner: cfg.Owner, UserHeader: cfg.UserHeader, BasePath: cfg.BasePath, T3: t3, Git: git, Log: log}
+	server := &Server{
+		Owner: cfg.Owner, UserHeader: cfg.UserHeader, BasePath: cfg.BasePath,
+		Hostname: strings.TrimPrefix(cfg.BaseURL, "https://"),
+		T3:       t3, Git: git, Log: log,
+	}
 	srv := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
 	errc := make(chan error, 1)

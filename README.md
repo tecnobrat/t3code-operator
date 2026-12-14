@@ -124,9 +124,13 @@ spec:
       memory: 2Gi
 ```
 
-The environment comes up at `https://alice<hostname-suffix>`. To pair a browser or device, open `/_admin` on that
-host and create a pairing link or scan its QR code. Then add your agents from T3 Code's provider settings. Logins
-persist on the home volume.
+The environment comes up at `https://alice<hostname-suffix>`. Open `/_admin` on that host and name the device
+so you can identify it later. Choose **Open in T3 Code** to launch the desktop app or **Show QR code** to scan
+with a phone. The pairing details also let you copy the URL or token, or retry opening the desktop app. All
+options use the same single-use token, which expires after five minutes.
+
+Use **Pair another** for each additional device. You can revoke devices and check read-only Git status on
+`/_admin`. Add your agents from T3 Code's provider settings. Logins persist on the home volume.
 
 - `spec.suspend: true` scales the environment to zero and keeps its data.
 - Deleting a `T3Environment` keeps its namespace and volume. Re-creating it with the same name reuses them; delete

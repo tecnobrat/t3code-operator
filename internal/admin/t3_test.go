@@ -40,12 +40,35 @@ func TestCLICreatePairing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.PairURL != "https://alice-t3.example.dev/pair#token=ABC" || p.ExpiresAt.IsZero() {
+	if p.ID != "p1" || p.Credential != "ABC" || p.PairURL != "https://alice-t3.example.dev/pair#token=ABC" || p.ExpiresAt.IsZero() {
 		t.Errorf("pairing = %+v", p)
 	}
 	want := "auth pairing create --base-url https://alice-t3.example.dev --label MacBook --json --base-dir /home/node/.t3"
 	if got := readArgs(t, args); got != want {
 		t.Errorf("args = %q, want %q", got, want)
+	}
+}
+
+func TestCLIRejectsIncompletePairing(t *testing.T) {
+	cli, _ := fakeBinary(t, `{"id":"p1"}`, 0)
+	if _, err := cli.CreatePairing(context.Background(), "Laptop"); err == nil {
+		t.Fatal("accepted incomplete pairing")
+	}
+}
+
+func TestCLIPairingActive(t *testing.T) {
+	cli, args := fakeBinary(t, `[{"id":"p1"},{"id":"p2"}]`, 0)
+	for id, want := range map[string]bool{"p2": true, "used": false} {
+		if got, err := cli.PairingActive(context.Background(), id); err != nil || got != want {
+			t.Errorf("%s: active = %t, err = %v", id, got, err)
+		}
+	}
+	if got := readArgs(t, args); got != "auth pairing list --json --base-dir /home/node/.t3" {
+		t.Errorf("args = %q", got)
+	}
+	cli, _ = fakeBinary(t, "", 1)
+	if _, err := cli.PairingActive(context.Background(), "p1"); err == nil {
+		t.Fatal("expected a CLI error")
 	}
 }
 

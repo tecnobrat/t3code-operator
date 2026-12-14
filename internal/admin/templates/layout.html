@@ -7,17 +7,41 @@
 <meta name="color-scheme" content="dark">
 <style>
 {{baseCSS}}
-.top-inner, main { max-width: 80rem; }
+.top-inner, main { max-width: 54rem; }
+.brand { min-width: 0; }
+.brand span { overflow: hidden; text-overflow: ellipsis; }
+h1, h2 { letter-spacing: -.02em; overflow-wrap: anywhere; }
+h1 { font-size: 1.65rem; }
+h2 { font-size: 1.15rem; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.icon { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
-.admin { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 3rem; align-items: start; }
-.sidenav { position: sticky; top: 5rem; display: flex; flex-direction: column; gap: .1rem; font-size: .9rem; }
-.sidenav a { padding: .4rem .7rem; color: var(--muted); text-decoration: none; border-radius: 7px; white-space: nowrap; }
-.sidenav a:hover { color: var(--text); background: var(--surface); }
-.sidenav p { padding: 1rem .7rem .3rem; font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.sidenav p:first-child { padding-top: 0; }
-.setting { scroll-margin-top: 5rem; }
-.admin > div > .setting:first-child { border-top: 0; padding-top: 0; }
-.pair-form { display: flex; flex-direction: column; gap: .5rem; width: 100%; }
+.welcome { max-width: 30rem; margin: 0 auto 2rem; text-align: center; }
+.art { display: block; width: 100%; height: 7.5rem; margin-bottom: .75rem; color: var(--accent); }
+.welcome h1 + p { margin-top: .4rem; }
+.pair-form { display: grid; gap: .65rem; margin-top: 1.5rem; text-align: left; }
+.pair-form label, .copy .row { font-size: .88rem; font-weight: 600; }
+.pair-form label span { font-weight: 400; }
+.pair-form input { margin-bottom: .4rem; font-size: 1rem; }
+.pair-form button, .pairing .primary { min-height: 2.8rem; gap: .55rem; }
+.hint { color: var(--muted); font-size: .82rem; text-align: center; margin-top: 1rem; }
+
+.pairing { max-width: 40rem; margin: 0 auto; }
+.pairing > .row, .back { font-size: .87rem; }
+#expiry { font-variant-numeric: tabular-nums; }
+.details { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: center; gap: 2rem; margin: 1.5rem 0; }
+.qr img { display: block; width: 100%; height: auto; border-radius: 12px; image-rendering: pixelated; }
+.qr p { margin-top: .5rem; }
+.pairing .copy button { color: var(--accent); border-color: transparent; background: none; padding: .4rem; font-size: .84rem; }
+.pairing .copy button:hover { background: var(--raised); }
+.pairing code { display: block; padding: .7rem; overflow-wrap: anywhere; user-select: all; border-radius: 7px; background: var(--surface); border: 1px solid var(--line); }
+.back { text-align: center; }
+#expired button { margin-top: 1rem; }
+
+#git { margin-top: 2rem; overflow-wrap: anywhere; }
+#git .copy { display: flex; gap: .5rem; }
+#git .copy button { flex: none; }
+#git .copy input { min-width: 0; font-family: var(--mono); font-size: .82rem; }
 .devices { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .device { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .25rem 1rem; padding: .85rem 1rem; }
 .device > div { min-width: 0; }
@@ -29,24 +53,10 @@
 .device-meta span + span::before { content: ", "; }
 .device-time { font-size: .85rem; color: var(--muted); text-align: right; white-space: nowrap; }
 
-.copy { display: flex; gap: .5rem; }
-.copy input { font-family: var(--mono); font-size: .82rem; }
-
-.pairing { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; max-width: 26rem; margin: 0 auto; text-align: center; }
-.pairing h1 { font-size: 1.6rem; letter-spacing: -.015em; }
-.qr { overflow: hidden; padding: .25rem; background: #fff; border-radius: 18px; box-shadow: 0 0 0 1px var(--line), 0 18px 48px rgb(0 0 0 / .35); }
-.qr img { display: block; width: min(16rem, 64vw); height: auto; image-rendering: pixelated; }
-.pairing .copy { width: 100%; }
-
-.welcome { display: flex; flex-direction: column; gap: 1.25rem; max-width: 32rem; margin: 2rem auto 0; }
-.welcome h1 { font-size: 1.6rem; letter-spacing: -.015em; }
-
-@media (max-width: 56rem) {
-  .admin { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
-  .sidenav { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin: 0 -1.25rem; padding: 0 1.25rem .5rem; border-bottom: 1px solid var(--line); }
-  .sidenav p { display: none; }
-}
 @media (max-width: 44rem) {
+  .details { grid-template-columns: 1fr; gap: 1rem; }
+  .qr img { width: min(12rem, 100%); margin: auto; }
+  .art { height: 6rem; }
   .device { grid-template-columns: auto 1fr; align-items: start; }
   .device-time, .device form { grid-column: 2; }
   .device-time { text-align: left; white-space: normal; }
@@ -56,9 +66,9 @@
 </head>
 <body>
 <header class="top"><div class="top-inner">
-<a class="brand" href="{{.BasePath}}/">T3 Code <span>admin</span></a>
+<a class="brand" href="{{.BasePath}}/">T3 Code <span>{{.Hostname}}</span></a>
 <nav>
-<a href="/">Open T3 Code</a>
+<a href="/">Open in browser</a>
 <span class="owner"><span class="owner-name">{{.Owner}}</span><span class="avatar" aria-hidden="true">{{initial .Owner}}</span></span>
 </nav>
 </div></header>
@@ -66,14 +76,20 @@
 {{end}}
 {{define "foot"}}</main>
 <script>
-document.addEventListener("click", (e) => {
+document.addEventListener("click", async (e) => {
   const button = e.target.closest("[data-copy]");
   if (!button) return;
   button.dataset.label ??= button.textContent;
-  navigator.clipboard.writeText(button.closest(".copy").querySelector("input").value).then(() => {
+  const field = button.closest(".copy").querySelector("input, code");
+  try {
+    await navigator.clipboard.writeText(field.value ?? field.textContent);
     button.textContent = "Copied";
-    setTimeout(() => { button.textContent = button.dataset.label; }, 1500);
-  });
+  } catch {
+    if (field.select) field.select();
+    else window.getSelection().selectAllChildren(field);
+    button.textContent = "Copy manually";
+  }
+  setTimeout(() => { button.textContent = button.dataset.label; }, 1800);
 });
 </script>
 </body>

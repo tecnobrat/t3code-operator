@@ -1,12 +1,72 @@
 {{template "head" .}}
-<div class="pairing">
-<h1>Pair a device</h1>
-<p class="muted">Scan the code or open the link on the device you want to pair. It works once and expires at {{timestamp .Pairing.ExpiresAt}}.</p>
-<div class="qr"><img src="{{.QRCodeURI}}" alt="Pairing QR code" width="320" height="320"></div>
+<section class="pairing stack">
+<div class="row">
+<a href="{{.BasePath}}/?pair=new">← Change device</a>
+<span class="muted" id="expiry">Expires {{timestamp .Pairing.ExpiresAt}}</span>
+</div>
+<h1>{{.Label}}</h1>
+<div id="active">
+<p class="muted">{{if .Desktop}}If T3 Code didn’t open, try again or use one of the other options.{{else}}Use any one of these methods to finish pairing.{{end}}</p>
+<div class="details">
+<div class="qr">
+<img src="{{.QRCodeURI}}" alt="Pairing QR code" width="320" height="320">
+<p class="hint">Scan with your phone</p>
+</div>
+<div class="stack">
+<a id="desktop" class="button primary" href="t3code://pair?pairingUrl={{.Pairing.PairURL}}">{{template "desktop"}}</a>
 <div class="copy">
-<input readonly value="{{.Pairing.PairURL}}" aria-label="Pairing link" onfocus="this.select()">
-<button type="button" data-copy>Copy</button>
+<div class="row">Pairing URL <button type="button" data-copy>Copy URL</button></div>
+<code tabindex="0">{{.Pairing.PairURL}}</code>
 </div>
-<a href="{{.BasePath}}/">Back to admin</a>
+<div class="copy">
+<div class="row">Pairing token <button type="button" data-copy>Copy token</button></div>
+<code tabindex="0">{{.Pairing.Credential}}</code>
 </div>
+</div>
+</div>
+<p class="hint">One token for all methods. Use it once and keep it private.</p>
+</div>
+<form id="expired" hidden method="post" action="{{.BasePath}}/pair">
+<input type="hidden" name="label" value="{{.Label}}">
+<p>This pairing code has expired.</p>
+<button class="primary" name="action" value="qr">Generate new code</button>
+</form>
+<a class="back" href="{{.BasePath}}/">View paired devices and Git</a>
+</section>
+<script>
+const expires = Date.now() + {{.Remaining}};
+const expiry = document.getElementById("expiry");
+function tick() {
+  const seconds = Math.ceil((expires - Date.now()) / 1000);
+  if (seconds <= 0) {
+    document.getElementById("active").hidden = true;
+    document.getElementById("expired").hidden = false;
+    expiry.textContent = "Expired";
+    return;
+  }
+  expiry.textContent = "Expires in " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  setTimeout(tick, 1000);
+}
+tick();
+
+async function checkPairing() {
+  if (Date.now() >= expires) return;
+  if (!document.hidden) {
+    try {
+      const res = await fetch({{.BasePath}} + "/pair/" + encodeURIComponent({{.Pairing.ID}}), {redirect: "error"});
+      if (res.status === 410) {
+        location.replace({{.BasePath}} + "/");
+        return;
+      }
+    } catch {
+      // The pairing details stay usable during a temporary connection failure.
+    }
+  }
+  setTimeout(checkPairing, 5000);
+}
+setTimeout(checkPairing, 5000);
+{{if .Desktop}}
+if (Date.now() < expires) location.href = document.getElementById("desktop").href;
+{{end}}
+</script>
 {{template "foot"}}
