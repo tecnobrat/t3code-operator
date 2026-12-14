@@ -174,6 +174,13 @@ func podSpec(env *t3codev1alpha1.T3Environment, cfg Config, image string) corev1
 		}},
 	}
 	configureGit(&pod, env, cfg)
+	if env.Spec.Tailscale.Enabled {
+		main := &pod.Containers[0]
+		main.Env = append(main.Env, corev1.EnvVar{Name: "T3CODE_TAILSCALE_SERVE", Value: "true"})
+		if cfg.TailscaleRequiredTailnet != "" {
+			main.Env = append(main.Env, corev1.EnvVar{Name: "T3CODE_TAILSCALE_REQUIRED_TAILNET", Value: cfg.TailscaleRequiredTailnet})
+		}
+	}
 	return pod
 }
 

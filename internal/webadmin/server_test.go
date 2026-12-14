@@ -193,6 +193,7 @@ func TestCreateLabelsEnvironmentAsUIManaged(t *testing.T) {
 		"cpuRequest":    {"500m"},
 		"memoryLimit":   {"4Gi"},
 		"suspend":       {"on"},
+		"tailscale":     {"on"},
 		"image":         {""},
 		"channel":       {"nightly"},
 		"version":       {"0.1.14-nightly.20261201.5564"},
@@ -207,7 +208,7 @@ func TestCreateLabelsEnvironmentAsUIManaged(t *testing.T) {
 	}
 	spec := env.Spec
 	if spec.Owner != "carol-sso" || spec.DisplayName != "Carol's box" || !spec.Suspend || spec.Image != "" || spec.Channel != t3codev1alpha1.ChannelNightly ||
-		spec.Version != "0.1.14-nightly.20261201.5564" {
+		spec.Version != "0.1.14-nightly.20261201.5564" || !spec.Tailscale.Enabled {
 		t.Errorf("spec = %+v", spec)
 	}
 	if spec.Storage.Size.String() != "20Gi" || spec.Storage.StorageClassName == nil || *spec.Storage.StorageClassName != "fast" {
@@ -268,16 +269,21 @@ func editForm(env *t3codev1alpha1.T3Environment) url.Values {
 func TestUpdatePatchesEditableFieldsAndKeepsOthers(t *testing.T) {
 	c := newClient(t, nil, newEnv("alice", uiManaged, func(e *t3codev1alpha1.T3Environment) {
 		e.Spec.Suspend = true
+		e.Spec.Tailscale.Enabled = true
 		e.Spec.Storage.Size = resource.MustParse("50Gi")
 		e.Spec.Resources.Limits = corev1.ResourceList{"cpu": resource.MustParse("2"), "nvidia.com/gpu": resource.MustParse("1")}
 	}))
 	env := get(t, c, "alice")
+	page := asAdmin(handler(c), http.MethodGet, "/envs/alice", nil)
+	if !strings.Contains(page.Body.String(), `name="tailscale" checked`) {
+		t.Error("edit form did not show Tailscale enabled")
+	}
 	rec := asAdmin(handler(c), http.MethodPost, "/envs/alice", editForm(env))
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d body = %s", rec.Code, rec.Body)
 	}
 	spec := get(t, c, "alice").Spec
-	if spec.Image != "registry.test/custom:1" || spec.Owner != "alice" || spec.Suspend {
+	if spec.Image != "registry.test/custom:1" || spec.Owner != "alice" || spec.Suspend || spec.Tailscale.Enabled {
 		t.Errorf("spec = %+v", spec)
 	}
 	if spec.Resources.Requests.Cpu().String() != "1" || spec.Resources.Limits.Memory().String() != "8Gi" {

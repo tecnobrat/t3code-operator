@@ -29,6 +29,9 @@ func PolicyFiles(env *t3codev1alpha1.T3Environment, cfg Config) ([]PolicyFile, e
 	if policy != "" {
 		files = append(files, PolicyFile{"/etc/t3code/policy.json", policy})
 	}
+	if id := cfg.TailscaleRequiredTailnet; env.Spec.Tailscale.Enabled && id != "" {
+		files = append(files, PolicyFile{"/etc/tailscale/syspolicy.json", fmt.Sprintf(`{"Tailnet":%q}`, "required:"+id)})
+	}
 	if !env.Spec.EnableCloudConnectors {
 		files = append(files,
 			PolicyFile{"/etc/claude-code/managed-settings.d/10-t3code.json", `{"disableClaudeAiConnectors":true}`},

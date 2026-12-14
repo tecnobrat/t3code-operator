@@ -3,16 +3,18 @@ package environment
 import (
 	"errors"
 	"fmt"
+	"regexp"
 )
 
 type Config struct {
-	DefaultImage     string
-	NightlyImage     string
-	HostnameSuffix   string
-	GatewayName      string
-	GatewayNamespace string
-	ImagePullSecret  string
-	MCPServers       map[string]string
+	DefaultImage             string
+	NightlyImage             string
+	HostnameSuffix           string
+	GatewayName              string
+	GatewayNamespace         string
+	ImagePullSecret          string
+	MCPServers               map[string]string
+	TailscaleRequiredTailnet string
 
 	// UserHeader and GroupsHeader name the identity headers the auth layer in front of the gateway sets.
 	UserHeader   string
@@ -43,8 +45,13 @@ func (c Config) IngressSourceNamespace() string {
 
 func (c Config) TraefikForwardAuth() bool { return c.TraefikForwardAuthURL != "" }
 
+var tailnetID = regexp.MustCompile(`^T[[:alnum:]]+$`)
+
 func (c Config) Validate() error {
 	var errs []error
+	if c.TailscaleRequiredTailnet != "" && !tailnetID.MatchString(c.TailscaleRequiredTailnet) {
+		errs = append(errs, errors.New("--tailscale-required-tailnet must be a single tailnet ID such as T123456CNTRL"))
+	}
 	for _, required := range []struct{ flag, value string }{
 		{"--environment-image", c.DefaultImage},
 		{"--environment-nightly-image", c.NightlyImage},

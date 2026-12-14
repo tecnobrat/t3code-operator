@@ -279,6 +279,15 @@ spec:
                 description: Suspend scales the environment to zero while keeping
                   its data.
                 type: boolean
+              tailscale:
+                description: Tailscale configures user-managed tailnet access for
+                  T3 Code.
+                properties:
+                  enabled:
+                    description: Enabled runs Tailscale in userspace and lets T3 Code
+                      manage Serve. The user signs in with tailscale up.
+                    type: boolean
+                type: object
               version:
                 description: |-
                   Version pins the environment to one T3 Code release of its channel, such as 0.1.13 or
