@@ -8,9 +8,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tecnobrat/t3code-operator/internal/gitconfig"
 )
 
 const testUserHeader = "X-Auth-User"
@@ -38,27 +42,12 @@ func (f *fakeT3) RevokeSession(_ context.Context, id string) error {
 }
 
 type fakeGit struct {
-	settings  GitSettings
-	generated int
-	err       error
+	settings gitconfig.GitSettings
+
+	err error
 }
 
-func (f *fakeGit) Settings(context.Context) (GitSettings, error) { return f.settings, f.err }
-
-func (f *fakeGit) SetIdentity(_ context.Context, name, email string) error {
-	f.settings.Name, f.settings.Email = name, email
-	return f.err
-}
-
-func (f *fakeGit) SetAuth(_ context.Context, auth GitAuth) error {
-	f.settings.Auth = auth
-	return f.err
-}
-
-func (f *fakeGit) GenerateSSHKey(context.Context) error {
-	f.generated++
-	return f.err
-}
+func (f *fakeGit) Settings(context.Context) (gitconfig.GitSettings, error) { return f.settings, f.err }
 
 func newTestServer(t3 *fakeT3) http.Handler {
 	return newTestServerWithGit(t3, &fakeGit{})
@@ -108,10 +97,10 @@ func TestRejectsOtherUsers(t *testing.T) {
 }
 
 func TestRejectsCrossOriginPosts(t *testing.T) {
-	git := &fakeGit{}
-	h := newTestServerWithGit(paired(), git)
+	t3 := paired()
+	h := newTestServer(t3)
 	for _, site := range []string{"cross-site", "same-site"} {
-		req := httptest.NewRequest(http.MethodPost, "/_admin/git/identity", strings.NewReader("name=Mallory"))
+		req := httptest.NewRequest(http.MethodPost, "/_admin/pair", strings.NewReader("label=Mallory"))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Header.Set(testUserHeader, "alice")
 		req.Header.Set("Sec-Fetch-Site", site)
@@ -121,8 +110,8 @@ func TestRejectsCrossOriginPosts(t *testing.T) {
 			t.Errorf("%s POST: status = %d, want 403", site, rec.Code)
 		}
 	}
-	if git.settings.Name != "" {
-		t.Errorf("identity changed to %q by a cross-origin request", git.settings.Name)
+	if t3.label != "" {
+		t.Errorf("label changed to %q by a cross-origin request", t3.label)
 	}
 }
 
@@ -185,7 +174,7 @@ func TestIndexOnboardsWhenNoDevicesArePaired(t *testing.T) {
 			t.Errorf("body missing %q", want)
 		}
 	}
-	if strings.Contains(body, `action="/_admin/git/identity"`) {
+	if strings.Contains(body, `id="git"`) {
 		t.Error("settings shown during onboarding")
 	}
 }
@@ -194,7 +183,7 @@ func TestIndexSkipsOnboarding(t *testing.T) {
 	h := newTestServer(&fakeT3{})
 	rec := do(h, http.MethodGet, "/_admin/?setup=skip", "alice")
 	body := rec.Body.String()
-	for _, want := range []string{`class="sidenav"`, "No devices are paired yet", `action="/_admin/git/identity"`} {
+	for _, want := range []string{`class="sidenav"`, "No devices are paired yet", `id="git"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q", want)
 		}
@@ -263,96 +252,47 @@ func TestPairQRCodeFailureRendersServerError(t *testing.T) {
 	}
 }
 
-func TestIndexShowsGitSettings(t *testing.T) {
-	git := &fakeGit{settings: GitSettings{Name: "Alice", Email: "alice@example.dev", Auth: GitAuthSSH, PublicKey: "ssh-ed25519 AAAA alice@t3"}}
-	rec := do(newTestServerWithGit(paired(), git), http.MethodGet, "/_admin/", "alice")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, want := range []string{`value="Alice"`, `value="alice@example.dev"`, `value="ssh" checked`, `value="ssh-ed25519 AAAA alice@t3"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("body missing %q", want)
-		}
-	}
-	if strings.Contains(body, `action="/_admin/git/ssh-key"`) {
-		t.Error("generate button shown although a key exists")
-	}
-}
-
-func TestIndexWarnsWhenUserConfigOverridesAuth(t *testing.T) {
-	git := &fakeGit{settings: GitSettings{Auth: GitAuthHTTPS, GitHubURL: "ssh://git@github.com/owner/repo.git"}}
-	body := do(newTestServerWithGit(paired(), git), http.MethodGet, "/_admin/", "alice").Body.String()
-	if !strings.Contains(body, "overrides this") || !strings.Contains(body, "ssh://git@github.com/owner/repo.git") {
-		t.Error("override warning missing")
-	}
-}
-
-func TestIndexWarnsAboutInsecureKey(t *testing.T) {
-	git := &fakeGit{settings: GitSettings{PublicKey: "ssh-ed25519 AAAA", KeyInsecure: true}}
-	if body := do(newTestServerWithGit(paired(), git), http.MethodGet, "/_admin/", "alice").Body.String(); !strings.Contains(body, "chmod 600") {
-		t.Error("insecure key warning missing")
-	}
-}
-
-func TestIndexOffersKeyGenerationAndGhHint(t *testing.T) {
-	git := &fakeGit{settings: GitSettings{Auth: GitAuthHTTPS}}
-	body := do(newTestServerWithGit(paired(), git), http.MethodGet, "/_admin/", "alice").Body.String()
-	for _, want := range []string{`action="/_admin/git/ssh-key"`, "gh auth login", `value="https" checked`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("body missing %q", want)
-		}
-	}
-}
-
-func TestGitFormsSaveAndRedirect(t *testing.T) {
-	git := &fakeGit{}
-	h := newTestServerWithGit(&fakeT3{}, git)
+func TestGitReadOnly(t *testing.T) {
 	for _, tc := range []struct {
-		path string
-		form url.Values
+		auth gitconfig.GitAuth
+		want string
 	}{
-		{"/_admin/git/identity", url.Values{"name": {"Alice"}, "email": {"alice@example.dev"}}},
-		{"/_admin/git/auth", url.Values{"auth": {"https"}}},
-		{"/_admin/git/ssh-key", nil},
+		{gitconfig.GitAuthSSH, "ssh-ed25519 AAAA"},
+		{gitconfig.GitAuthGenerateSSH, "chmod 600"},
+		{gitconfig.GitAuthNone, "Manage Git authentication"},
+		{gitconfig.GitAuthToken, "token supplied"},
 	} {
-		rec := doForm(h, http.MethodPost, tc.path, "alice", tc.form)
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/_admin/" {
-			t.Errorf("%s: status = %d location = %q", tc.path, rec.Code, rec.Header().Get("Location"))
+		git := &fakeGit{settings: gitconfig.GitSettings{Name: "Alice", Email: "alice@example.dev", Auth: tc.auth, PublicKey: "ssh-ed25519 AAAA", KeyInsecure: true}}
+		h := newTestServerWithGit(paired(), git)
+		body := do(h, http.MethodGet, "/_admin/", "alice").Body.String()
+		for _, want := range []string{"Alice", "alice@example.dev", tc.want} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: missing %q", tc.auth, want)
+			}
+		}
+		if strings.Contains(body, "/_admin/git/") {
+			t.Error("git forms still present")
+		}
+		for _, path := range []string{"identity", "auth", "ssh-key"} {
+			if rec := do(h, http.MethodPost, "/_admin/git/"+path, "alice"); rec.Code != http.StatusNotFound {
+				t.Errorf("POST %s: %d", path, rec.Code)
+			}
 		}
 	}
-	if git.settings.Name != "Alice" || git.settings.Email != "alice@example.dev" || git.settings.Auth != GitAuthHTTPS || git.generated != 1 {
-		t.Errorf("git = %+v", git)
-	}
 }
 
-func TestGitAuthRejectsUnknownMode(t *testing.T) {
-	rec := doForm(newTestServer(&fakeT3{}), http.MethodPost, "/_admin/git/auth", "alice", url.Values{"auth": {"gitlab"}})
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("status = %d, want 400", rec.Code)
-	}
-}
-
-func TestGenerateExistingSSHKeyRedirects(t *testing.T) {
-	rec := do(newTestServerWithGit(&fakeT3{}, &fakeGit{err: ErrSSHKeyExists}), http.MethodPost, "/_admin/git/ssh-key", "alice")
-	if rec.Code != http.StatusSeeOther {
-		t.Errorf("status = %d, want 303", rec.Code)
-	}
-}
-
-func TestGitErrorsRenderServerError(t *testing.T) {
-	h := newTestServerWithGit(&fakeT3{}, &fakeGit{err: errors.New("boom")})
-	for _, tc := range []struct {
-		method, path string
-		form         url.Values
-	}{
-		{http.MethodPost, "/_admin/git/identity", nil},
-		{http.MethodPost, "/_admin/git/auth", url.Values{"auth": {"ssh"}}},
-		{http.MethodPost, "/_admin/git/ssh-key", nil},
-	} {
-		rec := doForm(h, tc.method, tc.path, "alice", tc.form)
-		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "Could not") {
-			t.Errorf("%s %s: status = %d", tc.method, tc.path, rec.Code)
+func TestGitHubLogin(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	git := &fakeGit{settings: gitconfig.GitSettings{Auth: gitconfig.GitAuthGH, GitHubURL: "ssh://git@github.com/owner/repo.git"}}
+	h := newTestServerWithGit(paired(), git)
+	for code, want := range map[string]string{"0": "Signed in to GitHub", "1": "gh auth login"} {
+		if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\necho hidden-output\nexit "+code+"\n"), 0o700); err != nil { //nolint:gosec // executable test stub
+			t.Fatal(err)
+		}
+		body := do(h, http.MethodGet, "/_admin/", "alice").Body.String()
+		if !strings.Contains(body, want) || !strings.Contains(body, "redirects GitHub") || strings.Contains(body, "hidden-output") {
+			t.Errorf("status %s: %s", code, body)
 		}
 	}
 }

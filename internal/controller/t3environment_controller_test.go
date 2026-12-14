@@ -552,8 +552,12 @@ func TestReconcileUnchangedEnvironmentSendsNoUpdates(t *testing.T) {
 	ctx := context.Background()
 	createEnvironment(t, "steady", func(e *t3codev1alpha1.T3Environment) {
 		e.Spec.MCPServers = map[string]t3codev1alpha1.MCPServer{"steady": {URL: "https://mcp.test"}}
+		e.Spec.Git.GitHub = t3codev1alpha1.GitHubSpec{Auth: "token", TokenSecretRef: &t3codev1alpha1.GitSecretRef{Name: "github", Key: "token"}}
 	})
-	waitForDeployment(t, "t3code-env-steady")
+	pod := waitForDeployment(t, "t3code-env-steady").Spec.Template.Spec
+	if len(pod.Volumes) != 3 || pod.Volumes[1].Secret == nil || pod.Volumes[2].ConfigMap == nil {
+		t.Fatalf("expected home, Git credentials and MCP policy volumes, got %+v", pod.Volumes)
+	}
 	expectReady(t, "steady", metav1.ConditionFalse, "Progressing")
 
 	var updated []string
@@ -574,4 +578,60 @@ func TestReconcileUnchangedEnvironmentSendsNoUpdates(t *testing.T) {
 	if len(updated) != 0 {
 		t.Errorf("reconciling an unchanged environment updated %v", updated)
 	}
+}
+
+func TestGitHubValidation(t *testing.T) {
+	ref := &t3codev1alpha1.GitSecretRef{Name: "github-login", Key: "key"}
+	for _, gh := range []t3codev1alpha1.GitHubSpec{
+		{Auth: "unknown"},
+		{Auth: "ssh"},
+		{Auth: "token"},
+		{Auth: "gh", TokenSecretRef: ref},
+		{Auth: "generateSSH", SSHKeySecretRef: ref},
+		{Auth: "none", TokenSecretRef: ref},
+		{SSHKeySecretRef: ref},
+		{Auth: "token", TokenSecretRef: ref, SSHKeySecretRef: ref},
+		{Auth: "token", TokenSecretRef: &t3codev1alpha1.GitSecretRef{Name: "other/name", Key: "token"}},
+		{Auth: "ssh", SSHKeySecretRef: &t3codev1alpha1.GitSecretRef{Name: "github", Key: "..data"}},
+	} {
+		env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "invalid-git"}}
+		env.Spec.Git.GitHub = gh
+		if err := k8sClient.Create(t.Context(), env, client.DryRunAll); !apierrors.IsInvalid(err) {
+			t.Errorf("%+v: expected Invalid, got %v", gh, err)
+		}
+	}
+	for _, gh := range []t3codev1alpha1.GitHubSpec{
+		{Auth: "token", TokenSecretRef: ref}, {Auth: "ssh", SSHKeySecretRef: ref}, {Auth: "generateSSH"}, {Auth: "gh"}, {Auth: "none"}, {},
+	} {
+		env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "valid-git"}}
+		env.Spec.Git = t3codev1alpha1.GitSpec{Name: "Alice", GitHub: gh}
+		if err := k8sClient.Create(t.Context(), env, client.DryRunAll); err != nil {
+			t.Errorf("%+v: %v", gh, err)
+		}
+	}
+}
+
+func TestGitChangesRollDeployment(t *testing.T) {
+	env := createEnvironment(t, "git-credentials", func(e *t3codev1alpha1.T3Environment) {
+		e.Spec.Git.GitHub = t3codev1alpha1.GitHubSpec{Auth: "ssh", SSHKeySecretRef: &t3codev1alpha1.GitSecretRef{Name: "github", Key: "private"}}
+	})
+	ns := environment.NamespaceName(env)
+	if got := waitForDeployment(t, ns).Spec.Template.Spec.Volumes; len(got) != 2 || got[1].Secret == nil {
+		t.Fatalf("missing Secret: %+v", got)
+	}
+	patch := client.MergeFrom(env.DeepCopy())
+	env.Spec.Git.GitHub = t3codev1alpha1.GitHubSpec{Auth: "gh"}
+	if err := k8sClient.Patch(t.Context(), env, patch); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() error {
+		d := &appsv1.Deployment{}
+		if err := k8sClient.Get(t.Context(), key(ns, environment.WorkloadName), d); err != nil {
+			return err
+		}
+		if len(d.Spec.Template.Spec.Volumes) != 1 {
+			return errors.New("old credential volume still mounted")
+		}
+		return nil
+	})
 }

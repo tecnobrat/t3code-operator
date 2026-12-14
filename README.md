@@ -16,7 +16,7 @@ Each `T3Environment` named `<name>` reconciles into the namespace `t3code-env-<n
 - **Pod:** a single-replica Deployment that runs two containers from the environment image:
   - `t3 serve`, the T3 Code web app, at `/`. It is protected by T3 Code's own device pairing.
   - `t3code-admin`, a small admin page at `/_admin`. The environment's owner uses it to create pairing links (with QR
-    codes), revoke paired devices, and set up git (identity, GitHub over SSH or HTTPS).
+    codes), revoke paired devices, see GitHub login status and copy an SSH public key.
 - **Service and HTTPRoute:** a Service, and a Gateway API HTTPRoute that attaches to your Gateway. The route sets
   `X-Forwarded-Proto: https` on requests to T3 Code, because its device auth checks the request scheme and some
   gateways (Traefik) send `wss` on WebSocket upgrades.
@@ -174,6 +174,47 @@ The `t3code-policy` ConfigMap mounts read-only at `/etc/t3code/policy.json` in t
 effective policy restart that environment. Removing the last managed server removes the policy and restores the
 user's own settings. Check that pinned and custom images support these policy settings before rollout, since
 T3 Code can refuse to start on an unknown setting.
+
+## Git and GitHub
+
+A fresh environment uses the GitHub CLI for GitHub HTTPS remotes. Run
+`gh auth login --hostname github.com --git-protocol https --web` once in a T3 Code terminal. Git and `gh`
+then use the same login. Existing SSH remotes still use SSH.
+
+To set the commit identity, add either or both fields to the environment. The `github` block is optional.
+
+```yaml
+spec:
+  git:
+    name: Alice
+    email: alice@example.com
+    github:
+      auth: gh
+```
+
+Choose one of these values for `spec.git.github`.
+
+| Configuration | Effect |
+|---|---|
+| `{auth: gh}` | Git asks the GitHub CLI for credentials. Check login status at `/_admin`. |
+| `{auth: token, tokenSecretRef: {name: github, key: token}}` | Supply a GitHub token to Git over HTTPS and the bundled `gh` CLI. |
+| `{auth: ssh, sshKeySecretRef: {name: github, key: ssh-privatekey}}` | Use a dedicated SSH private key from a Secret. |
+| `{auth: generateSSH}` | Generate an Ed25519 key once, reusing `~/.ssh/id_ed25519` if present. |
+| `{auth: none}` | Leave authentication to the user's Git configuration. |
+
+Both SSH modes rewrite `https://github.com/` remotes to SSH. Copy the public key from `/_admin` and
+[register it with GitHub](https://github.com/settings/ssh/new). Sign in to `gh` separately for API access.
+
+Provision any referenced Secret in the environment namespace (for example, `t3code-env-alice`).
+The pod needs the selected key to start. Only the main container mounts it. Token updates take effect on
+subsequent CLI calls once Kubernetes updates the volume. To rotate an SSH key, change the reference to a
+new Secret or recreate the pod so the private key and displayed public key change together.
+
+The environment applies Git settings at startup through `~/.config/t3code/gitconfig`. Changes to the spec
+roll the pod. When upgrading, use an environment image containing the Git setup command. Omitted fields
+preserve previous admin settings until explicitly managed. Removing a previously declared identity field
+falls back to the user's own config. Switching modes leaves keys and logins on the retained home volume.
+Git settings on `/_admin` are read-only.
 
 ## Configuration
 

@@ -4,15 +4,16 @@ import (
 	"context"
 	"embed"
 	"encoding/base64"
-	"errors"
 	"html/template"
 	"log/slog"
 	"net/http"
+	"os/exec"
 	"strings"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 
+	"github.com/tecnobrat/t3code-operator/internal/gitconfig"
 	"github.com/tecnobrat/t3code-operator/internal/ui"
 )
 
@@ -31,6 +32,10 @@ var templates = template.Must(template.New("").Funcs(ui.Funcs()).Funcs(template.
 	"timestamp": func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") },
 }).ParseFS(templateFS, "templates/*.html"))
 
+type Git interface {
+	Settings(context.Context) (gitconfig.GitSettings, error)
+}
+
 type Server struct {
 	Owner      string
 	UserHeader string
@@ -45,9 +50,6 @@ func (s *Server) Handler() http.Handler {
 	owned.HandleFunc("GET "+s.BasePath+"/{$}", s.index)
 	owned.HandleFunc("POST "+s.BasePath+"/pair", s.pair)
 	owned.HandleFunc("POST "+s.BasePath+"/sessions/{id}/revoke", s.revoke)
-	owned.HandleFunc("POST "+s.BasePath+"/git/identity", s.setGitIdentity)
-	owned.HandleFunc("POST "+s.BasePath+"/git/auth", s.setGitAuth)
-	owned.HandleFunc("POST "+s.BasePath+"/git/ssh-key", s.generateSSHKey)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+s.BasePath+"/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -75,9 +77,10 @@ type page struct {
 
 type indexData struct {
 	page
-	Sessions []Session
-	Git      GitSettings
-	GitError bool
+	Sessions       []Session
+	Git            gitconfig.GitSettings
+	GitHubSignedIn bool
+	GitError       bool
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
@@ -93,15 +96,17 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := indexData{page: s.page(), Sessions: sessions}
-	if data.Git, err = s.Git.Settings(ctx); err != nil {
-		s.Log.Error("admin action failed", "action", "read git settings", "error", err)
+	gitCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+	defer stop()
+	if data.Git, err = s.Git.Settings(gitCtx); err != nil {
 		data.GitError = true
+	} else if data.Git.Auth == gitconfig.GitAuthGH {
+		data.GitHubSignedIn = exec.CommandContext(gitCtx, "gh", "auth", "status", "--active", "--hostname", "github.com").Run() == nil
 	}
 	s.render(w, http.StatusOK, "index.html", data)
 }
 
-// setupSkipped remembers a skip for the browser session so settings forms, which redirect back to the bare index,
-// do not bounce the user into onboarding again.
+// setupSkipped remembers a skip for the browser session so returning to the index keeps showing settings.
 func (s *Server) setupSkipped(w http.ResponseWriter, r *http.Request) bool {
 	if _, err := r.Cookie(skipSetupCookie); err == nil {
 		return true
@@ -165,41 +170,6 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if err := s.T3.RevokeSession(ctx, r.PathValue("id")); err != nil {
 		s.fail(w, "revoke session", err)
-		return
-	}
-	http.Redirect(w, r, s.BasePath+"/", http.StatusSeeOther)
-}
-
-func (s *Server) setGitIdentity(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), cliTimeout)
-	defer cancel()
-	if err := s.Git.SetIdentity(ctx, r.PostFormValue("name"), r.PostFormValue("email")); err != nil {
-		s.fail(w, "save git identity", err)
-		return
-	}
-	http.Redirect(w, r, s.BasePath+"/", http.StatusSeeOther)
-}
-
-func (s *Server) setGitAuth(w http.ResponseWriter, r *http.Request) {
-	auth := GitAuth(r.PostFormValue("auth"))
-	if auth != GitAuthNone && auth != GitAuthSSH && auth != GitAuthHTTPS {
-		http.Error(w, "unknown auth mode", http.StatusBadRequest)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), cliTimeout)
-	defer cancel()
-	if err := s.Git.SetAuth(ctx, auth); err != nil {
-		s.fail(w, "save GitHub authentication", err)
-		return
-	}
-	http.Redirect(w, r, s.BasePath+"/", http.StatusSeeOther)
-}
-
-func (s *Server) generateSSHKey(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), cliTimeout)
-	defer cancel()
-	if err := s.Git.GenerateSSHKey(ctx); err != nil && !errors.Is(err, ErrSSHKeyExists) {
-		s.fail(w, "generate SSH key", err)
 		return
 	}
 	http.Redirect(w, r, s.BasePath+"/", http.StatusSeeOther)

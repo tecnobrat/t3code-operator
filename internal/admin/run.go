@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
 	"time"
 )
 
@@ -46,14 +45,6 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		}
 	}
 	return cfg, errors.Join(errs...)
-}
-
-// KeyComment labels generated SSH keys so they are recognizable in GitHub's key list.
-func (c Config) KeyComment() string {
-	if u, err := url.Parse(c.BaseURL); err == nil && u.Hostname() != "" {
-		return c.Owner + "@" + u.Hostname()
-	}
-	return c.Owner + "@t3code"
 }
 
 func Run(ctx context.Context, ln net.Listener, cfg Config, t3 T3, git Git, log *slog.Logger) error {

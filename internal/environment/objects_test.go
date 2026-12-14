@@ -599,3 +599,52 @@ func TestMutateDeploymentImageOverrideAppliesToAdmin(t *testing.T) {
 		t.Errorf("admin image = %q", got)
 	}
 }
+
+func TestGitSpec(t *testing.T) {
+	ref := &t3codev1alpha1.GitSecretRef{Name: "my-secret", Key: "github-key"}
+	for _, tc := range []struct {
+		gh   t3codev1alpha1.GitHubSpec
+		file string
+	}{
+		{t3codev1alpha1.GitHubSpec{Auth: "token", TokenSecretRef: ref}, "token"},
+		{t3codev1alpha1.GitHubSpec{Auth: "ssh", SSHKeySecretRef: ref}, "identity"},
+		{t3codev1alpha1.GitHubSpec{Auth: "gh"}, ""},
+		{t3codev1alpha1.GitHubSpec{Auth: "generateSSH"}, ""},
+		{t3codev1alpha1.GitHubSpec{Auth: "none"}, ""},
+	} {
+		env := testEnv()
+		env.Spec.Git = t3codev1alpha1.GitSpec{Name: "Alice $(HOME)", Email: "alice@example.com", GitHub: tc.gh}
+		pod := podSpec(env, validConfig(), "image")
+		main, admin := pod.Containers[0], pod.Containers[1]
+		values := map[string]string{}
+		for _, v := range main.Env {
+			values[v.Name] = v.Value
+		}
+		if values["T3CODE_GIT_NAME"] != "Alice $$(HOME)" || values["T3CODE_GIT_EMAIL"] != "alice@example.com" || values["T3CODE_GIT_AUTH"] != tc.gh.Auth {
+			t.Errorf("unexpected git settings: %+v", values)
+		}
+		if tc.gh.Auth == "generateSSH" && values["T3CODE_GIT_KEY_COMMENT"] != "alice@alice-t3.example.dev" {
+			t.Error("missing SSH key comment")
+		}
+		if len(admin.VolumeMounts) != 1 || admin.VolumeMounts[0].Name != HomeClaimName {
+			t.Errorf("admin got credentials: %+v", admin.VolumeMounts)
+		}
+		if tc.file == "" {
+			if len(pod.Volumes) != 1 || len(main.VolumeMounts) != 1 {
+				t.Errorf("extra volume for %q", tc.gh.Auth)
+			}
+			continue
+		}
+		secret := pod.Volumes[1].Secret
+		mount := main.VolumeMounts[1]
+		if !mount.ReadOnly || mount.Name != pod.Volumes[1].Name || secret.SecretName != ref.Name || *secret.DefaultMode != 0o440 || len(secret.Items) != 1 || secret.Items[0].Key != ref.Key || secret.Items[0].Path != tc.file {
+			t.Errorf("%s: mount %+v, source %+v", tc.gh.Auth, mount, secret)
+		}
+		if tc.file == "identity" && (mount.SubPath != "identity" || mount.MountPath != "/run/t3code-git/identity") {
+			t.Errorf("SSH mount: %+v", mount)
+		}
+		if tc.file == "token" && (mount.SubPath != "" || mount.MountPath != "/run/t3code-git") {
+			t.Errorf("token mount: %+v", mount)
+		}
+	}
+}
