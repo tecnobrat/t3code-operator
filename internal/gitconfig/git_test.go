@@ -533,3 +533,25 @@ func TestGeneratedSSHKeySurvivesRestart(t *testing.T) {
 		t.Error("key changed on restart")
 	}
 }
+
+func TestSSHSecretFailureLeavesPreviousConfigIntact(t *testing.T) {
+	g := newGitHome(t)
+	if err := g.Configure(t.Context(), "Alice", "", GitAuthGH); err != nil {
+		t.Fatal(err)
+	}
+	before := settings(t, g)
+	g.IdentityFile = filepath.Join(t.TempDir(), "key")
+	for _, tc := range []string{"missing", "malformed"} {
+		if tc == "malformed" {
+			if err := os.WriteFile(g.IdentityFile, []byte("invalid"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := g.Configure(t.Context(), "Bob", "", GitAuthSSH); err == nil {
+			t.Errorf("%s key accepted", tc)
+		}
+		if got := settings(t, g); got != before {
+			t.Errorf("%s key left partial configuration", tc)
+		}
+	}
+}

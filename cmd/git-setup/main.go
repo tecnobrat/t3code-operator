@@ -10,6 +10,10 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	g := gitconfig.GitHome{
 		Binary:       "git",
@@ -24,7 +28,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Git setup failed. Check your Git configuration and SSH key.")
 		// Never fall back to an earlier login when a supplied credential cannot be configured.
 		if auth == gitconfig.GitAuthSSH || auth == gitconfig.GitAuthToken {
-			os.Exit(1)
+			return 1
 		}
 	}
+	return 0
 }

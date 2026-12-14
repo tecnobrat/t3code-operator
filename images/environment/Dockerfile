@@ -30,7 +30,6 @@ RUN apt-get update \
     build-essential ca-certificates curl git jq less openssh-client procps unzip vim-tiny xz-utils \
   && rm -rf /var/lib/apt/lists/*
 
-COPY --chmod=0755 images/environment/gh.sh /usr/local/bin/gh
 COPY --chmod=0644 images/environment/github.conf /etc/ssh/ssh_config.d/10-t3code.conf
 ARG TARGETARCH
 RUN set -eux; \
@@ -40,9 +39,11 @@ RUN set -eux; \
   curl -fsSLO --retry 5 --retry-all-errors "${base}/${archive}"; \
   curl -fsSLO --retry 5 --retry-all-errors "${base}/gh_${GH_VERSION}_checksums.txt"; \
   grep " ${archive}\$" "gh_${GH_VERSION}_checksums.txt" | sha256sum -c -; \
-  tar -xzf "${archive}" -C /usr/local --strip-components=1 "gh_${GH_VERSION}_linux_${TARGETARCH}/bin/gh"; \
-  rm -f "${archive}" "gh_${GH_VERSION}_checksums.txt"; \
-  gh --version
+  tar -xzf "${archive}" -C /usr/local/lib --strip-components=2 "gh_${GH_VERSION}_linux_${TARGETARCH}/bin/gh"; \
+  rm -f "${archive}" "gh_${GH_VERSION}_checksums.txt"
+
+COPY --chmod=0755 images/environment/gh.sh /usr/local/bin/gh
+RUN /usr/local/bin/gh --version
 
 RUN curl -fsSL --retry 5 --retry-all-errors -o /tmp/mise-install.sh https://mise.run \
   && MISE_VERSION="v${MISE_VERSION}" MISE_INSTALL_PATH=/usr/local/bin/mise sh /tmp/mise-install.sh \
