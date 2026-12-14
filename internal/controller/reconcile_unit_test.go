@@ -25,7 +25,15 @@ func TestReconcileWithoutTraefikCreatesNoMiddleware(t *testing.T) {
 	ctx := context.Background()
 	env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "bob"}}
 	c := fake.NewClientBuilder().WithScheme(NewScheme()).WithObjects(env).
-		WithStatusSubresource(&t3codev1alpha1.T3Environment{}).Build()
+		WithStatusSubresource(&t3codev1alpha1.T3Environment{}).
+		WithInterceptorFuncs(interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if obj.GetObjectKind().GroupVersionKind() == environment.MiddlewareGVK {
+					return &meta.NoKindMatchError{GroupKind: environment.MiddlewareGVK.GroupKind()}
+				}
+				return c.Get(ctx, key, obj, opts...)
+			},
+		}).Build()
 	cfg := testCfg
 	cfg.TraefikForwardAuthURL = ""
 	r := &T3EnvironmentReconciler{Client: c, Scheme: c.Scheme(), Config: cfg}
@@ -55,6 +63,86 @@ func TestReconcileWithoutTraefikCreatesNoMiddleware(t *testing.T) {
 	}
 	if len(middlewares.Items) != 0 {
 		t.Errorf("middlewares = %d, want none", len(middlewares.Items))
+	}
+}
+
+func TestReconcileWithoutForwardAuthRemovesOnlyControlledMiddleware(t *testing.T) {
+	ctx := t.Context()
+	env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "alice", UID: "current"}}
+	previous := env.DeepCopy()
+	previous.UID = "previous"
+	kind := t3codev1alpha1.GroupVersion.WithKind("T3Environment")
+	for _, tc := range []struct {
+		name   string
+		owner  *metav1.OwnerReference
+		remove bool
+	}{
+		{"controlled", metav1.NewControllerRef(env, kind), true},
+		{"previous environment", metav1.NewControllerRef(previous, kind), false},
+		{"unowned", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newFakeClient(env.DeepCopy())
+			r := &T3EnvironmentReconciler{Client: c, Scheme: c.Scheme(), Config: testCfg}
+			r.Config.TraefikForwardAuthURL = ""
+			req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(env)}
+			if _, err := r.Reconcile(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+
+			// An earlier operator may already have removed the route filter.
+			mw := environment.NewMiddleware(environment.NamespaceName(env))
+			if tc.owner != nil {
+				mw.SetOwnerReferences([]metav1.OwnerReference{*tc.owner})
+			}
+			if err := c.Create(ctx, mw); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Reconcile(ctx, req); err != nil {
+				t.Fatal(err)
+			}
+			err := c.Get(ctx, client.ObjectKeyFromObject(mw), mw)
+			if tc.remove && !apierrors.IsNotFound(err) {
+				t.Fatalf("expected Middleware to be removed, got %v", err)
+			}
+			if !tc.remove && err != nil {
+				t.Fatalf("expected Middleware to remain: %v", err)
+			}
+		})
+	}
+}
+
+func TestReconcileRetriesFailedMiddlewareCleanup(t *testing.T) {
+	ctx := t.Context()
+	env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "alice", UID: "current"}}
+	c := fake.NewClientBuilder().WithScheme(NewScheme()).WithObjects(env).
+		WithStatusSubresource(&t3codev1alpha1.T3Environment{}).Build()
+	r := &T3EnvironmentReconciler{Client: c, Scheme: c.Scheme(), Config: testCfg}
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(env)}
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+
+	r.Config.TraefikForwardAuthURL = ""
+	r.Client = interceptor.NewClient(c, interceptor.Funcs{
+		Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			if obj.GetObjectKind().GroupVersionKind() == environment.MiddlewareGVK {
+				return apierrors.NewForbidden(schema.GroupResource{Group: "traefik.io", Resource: "middlewares"}, obj.GetName(), nil)
+			}
+			return c.Delete(ctx, obj, opts...)
+		},
+	})
+	if _, err := r.Reconcile(ctx, req); !apierrors.IsForbidden(err) {
+		t.Fatalf("expected forbidden deletion to trigger a retry, got %v", err)
+	}
+
+	r.Client = c
+	if _, err := r.Reconcile(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	mw := environment.NewMiddleware(environment.NamespaceName(env))
+	if err := c.Get(ctx, client.ObjectKeyFromObject(mw), mw); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected retry to remove Middleware, got %v", err)
 	}
 }
 

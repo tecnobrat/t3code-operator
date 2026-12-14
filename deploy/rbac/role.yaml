@@ -104,3 +104,11 @@ rules:
   - patch
   - update
   - watch
+- apiGroups:
+  - traefik.io
+  resourceNames:
+  - t3code-auth
+  resources:
+  - middlewares
+  verbs:
+  - delete

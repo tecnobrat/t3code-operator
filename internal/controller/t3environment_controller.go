@@ -53,6 +53,7 @@ type T3EnvironmentReconciler struct {
 // +kubebuilder:rbac:groups=networking.k8s.io,resources=networkpolicies,verbs=get;list;watch;create;update;patch
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=httproutes,verbs=get;list;watch;create;update;patch
 // +kubebuilder:rbac:groups=traefik.io,resources=middlewares,verbs=get;list;watch;create;update;patch
+// +kubebuilder:rbac:groups=traefik.io,resources=middlewares,resourceNames=t3code-auth,verbs=delete
 
 func (r *T3EnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	env := &t3codev1alpha1.T3Environment{}
@@ -158,7 +159,7 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 		return nil, err
 	}
 	if len(policyFiles) == 0 {
-		if err := r.removePolicy(ctx, env, cm); err != nil {
+		if err := r.removeOwned(ctx, env, cm); err != nil {
 			return nil, err
 		}
 	}
@@ -195,18 +196,24 @@ func (r *T3EnvironmentReconciler) reconcileObjects(ctx context.Context, env *t3c
 	}); err != nil {
 		return nil, err
 	}
+	if !r.Config.TraefikForwardAuth() {
+		if err := r.removeOwned(ctx, env, environment.NewMiddleware(ns)); err != nil && !meta.IsNoMatchError(err) {
+			return nil, fmt.Errorf("remove unused Middleware: %w", err)
+		}
+	}
 
 	return deployment, nil
 }
 
-func (r *T3EnvironmentReconciler) removePolicy(ctx context.Context, env *t3codev1alpha1.T3Environment, cm *corev1.ConfigMap) error {
-	if err := r.Get(ctx, client.ObjectKeyFromObject(cm), cm); err != nil {
+func (r *T3EnvironmentReconciler) removeOwned(ctx context.Context, env *t3codev1alpha1.T3Environment, obj client.Object) error {
+	if err := r.Get(ctx, client.ObjectKeyFromObject(obj), obj); err != nil {
 		return client.IgnoreNotFound(err)
 	}
-	if !metav1.IsControlledBy(cm, env) {
+	if !metav1.IsControlledBy(obj, env) {
 		return nil
 	}
-	return client.IgnoreNotFound(r.Delete(ctx, cm, client.Preconditions{ResourceVersion: &cm.ResourceVersion}))
+	version := obj.GetResourceVersion()
+	return client.IgnoreNotFound(r.Delete(ctx, obj, client.Preconditions{ResourceVersion: &version}))
 }
 
 func (r *T3EnvironmentReconciler) ensure(ctx context.Context, obj client.Object, mutate controllerutil.MutateFn) error {
