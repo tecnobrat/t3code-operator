@@ -4,7 +4,7 @@ go 1.27.1
 
 require (
 	github.com/coreos/go-oidc/v3 v3.22.0
-	github.com/go-jose/go-jose/v4 v4.1.8
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-logr/logr v1.4.4
 	github.com/google/go-containerregistry v0.22.1
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
