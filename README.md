@@ -1,18 +1,43 @@
 # t3code-operator
 
-A Kubernetes operator that gives each user their own [T3 Code](https://t3.codes) environment. You create a
-`T3Environment` for a user, and the operator provisions a persistent home volume, a pod running T3 Code, and a route
-at `https://<name><hostname-suffix>`.
+Give everyone on your team a persistent [T3 Code](https://t3.codes) environment on Kubernetes. For each
+`T3Environment` you create, the operator provisions a namespace, a home volume and a T3 Code instance
+with its own URL.
+
+[Quick start](#quick-start) · [Documentation](#documentation) · [Example manifests](examples/environments)
+
+![Web admin showing the status of environments managed in Git and in the browser](docs/screenshots/environments.png)
+
+<details>
+<summary>See how users pair a device</summary>
+
+Alice opens `/_admin` on her environment, names her phone and chooses **Show QR code**. She can also open the
+desktop app directly or [revoke a paired device](docs/environments.md#revoke-a-device) later.
+
+![Alice naming her Pixel 10 on the device pairing page](docs/screenshots/pair-device.png)
+
+</details>
 
 > This is a community project. It is not affiliated with, endorsed by, or supported by the T3 Code authors.
-> "T3 Code" refers to their product; this repository only provides a way to run it on Kubernetes.
+> "T3 Code" refers to their product. This repository only provides a way to run it on Kubernetes.
 
-- **One environment per user.** A namespace with a retained home volume, a T3 Code pod and an HTTPRoute.
-- **Choose your own toolchain.** With [mise](docs/environments.md#install-development-tools), you can install
-  runtimes and command-line tools in your home directory without changing any repositories.
-- **Self-service device pairing.** Each environment has an owner-only admin page at `/_admin` for pairing links,
-  QR codes and device revocation.
-- **Declarative or point-and-click.** Manage environments in Git, or create them from the operator's web admin.
+## Features
+
+- **[GitOps and web admin](docs/architecture.md#the-web-admin).** Create environments in Git or in the browser.
+  The web admin shows both and keeps Git-managed environments read-only.
+- **[OIDC or proxy authentication](docs/authentication.md).** Protect the web admin and each owner's `/_admin` page
+  with native OpenID Connect or trusted identity headers from a proxy. See the
+  [Traefik forwardAuth example](examples/traefik-forwardauth).
+- **[Device pairing](docs/environments.md#pair-a-device).** T3 Code uses its own device authentication. Owners can
+  pair a laptop or phone and revoke access without asking a cluster administrator.
+- **[Tailscale](docs/tailscale.md).** Enable Tailscale per environment so users can link T3 Code environments
+  on the same tailnet without installing a separate Kubernetes operator.
+- **[Suspend and resume](docs/environments.md#suspend-and-resume).** Stop an idle environment to free up CPU and
+  memory. The home volume keeps the user's code, [tools](docs/environments.md#install-development-tools) and logins.
+- **[MCP servers and connectors](docs/mcp-and-connectors.md).** Share MCP servers across the team or add them to
+  one environment. Opt in to Claude Code and Codex account connectors per environment.
+- **[Release channels](docs/environments.md#choose-a-t3-code-version).** Follow stable or nightly builds, pin a
+  T3 Code version or run a custom image for an individual user.
 
 ## Prerequisites
 
