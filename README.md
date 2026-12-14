@@ -27,7 +27,7 @@ a [release](https://github.com/tecnobrat/t3code-operator/releases), and set your
 
 ```yaml
 resources:
-  - https://github.com/tecnobrat/t3code-operator//deploy?ref=v0.1.5 # x-release-please-version
+  - https://github.com/tecnobrat/t3code-operator//deploy?ref=v0.1.6 # x-release-please-version
 ```
 
 ```sh
