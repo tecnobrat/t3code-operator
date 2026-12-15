@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/tecnobrat/t3code-operator/compare/v0.1.7...v0.1.8) (2026-12-15)
+
+
+### Features
+
+* configure MCP servers and plugins natively for Claude Code and Codex ([#117](https://github.com/tecnobrat/t3code-operator/issues/117)) ([bcae561](https://github.com/tecnobrat/t3code-operator/commit/bcae5612f81c90c470580f7aef881d7db70b3679))
+
 ## [0.1.7](https://github.com/tecnobrat/t3code-operator/compare/v0.1.6...v0.1.7) (2026-12-15)
 
 
