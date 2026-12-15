@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/tecnobrat/t3code-operator/compare/v0.1.6...v0.1.7) (2026-12-15)
+
+
+### Bug Fixes
+
+* let the admin sidecar see the T3 server PID for session revocation ([#107](https://github.com/tecnobrat/t3code-operator/issues/107)) ([70379fc](https://github.com/tecnobrat/t3code-operator/commit/70379fcc4dc27b10194c07d0c1ad1eb25ddb2669))
+
 ## [0.1.6](https://github.com/tecnobrat/t3code-operator/compare/v0.1.5...v0.1.6) (2026-12-14)
 
 

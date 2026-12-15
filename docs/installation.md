@@ -36,7 +36,7 @@ kustomize base:
 
 ```yaml
 resources:
-  - https://github.com/tecnobrat/t3code-operator//deploy?ref=v0.1.6 # x-release-please-version
+  - https://github.com/tecnobrat/t3code-operator//deploy?ref=v0.1.7 # x-release-please-version
 ```
 
 Each release also attaches an `install.yaml` with the same namespace, CRD, RBAC and operator, pinned to that release's
