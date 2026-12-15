@@ -46,8 +46,10 @@ tailnet the bundled daemon can join, but users with a shell can still run their 
   revoke sessions through the running server. Both containers run as the same user and can see each other's
   processes and access files through `/proc`, including Git credentials mounted only in the T3 Code container.
   OIDC client credentials and the session key stay in the operator.
-- **MCP URLs are not secret.** Never put credentials in `--mcp-server` or `spec.mcpServers`; users sign in through
-  T3 Code.
+- **MCP and marketplace URLs are visible in ConfigMaps.** Keep credentials out of flags and manifests.
+  Each agent handles MCP sign-in and uses the environment's Git access for private marketplaces.
+- **Only enable trusted plugins.** Plugins can include executable hooks. Treat permission to change marketplaces
+  and plugins as permission to run code in the environment.
 
 ## Reporting vulnerabilities
 

@@ -186,3 +186,30 @@ func TestParseOIDC(t *testing.T) {
 		vars[key] = old
 	}
 }
+
+func TestPluginFlags(t *testing.T) {
+	args := slices.Concat(requiredArgs, []string{
+		"--admin-group=ops",
+		"--plugin-marketplace=company=https://git.test/company.git",
+		"--plugin-marketplace=team=https://git.test/team.git",
+		"--plugin=review@company", "--plugin=dev-tools@team",
+	})
+	o, err := parseOptions(args, env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.env.PluginMarketplaces) != 2 || o.env.PluginMarketplaces["company"] != "https://git.test/company.git" ||
+		o.env.PluginMarketplaces["team"] != "https://git.test/team.git" || !slices.Equal(o.env.Plugins, []string{"review@company", "dev-tools@team"}) {
+		t.Fatalf("marketplaces = %v, plugins = %v", o.env.PluginMarketplaces, o.env.Plugins)
+	}
+	for _, arg := range []string{
+		"--plugin-marketplace=company=https://git.test/other.git", "--plugin-marketplace=bad.name=https://git.test/repo",
+		"--plugin-marketplace=custom=http://git.test/repo", "--plugin-marketplace=custom=https://git.test",
+		"--plugin-marketplace=custom=https://user:private@git.test/repo", "--plugin-marketplace=custom=https://git.test/repo?token=private",
+		"--plugin=missing", "--plugin=@team", "--plugin=dev@", "--plugin=too@many@names", "--plugin=../dev@team",
+	} {
+		if _, err := parseOptions(append(args, arg), env(nil)); err == nil || strings.Contains(err.Error(), "private") {
+			t.Errorf("invalid flag %q returned %v", arg, err)
+		}
+	}
+}

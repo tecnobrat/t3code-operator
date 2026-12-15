@@ -1,87 +1,100 @@
-# MCP servers and connectors
+# MCP servers, plugins and connectors
 
-Give environments shared and personal MCP servers through T3 Code, and decide whether Claude Code and Codex also load
-connectors from users' claude.ai and ChatGPT accounts.
+Configure Claude Code and Codex together. The operator supplies the same MCP servers, Git marketplaces and plugins
+to both. Each agent handles its own sign-ins, plugin installation and updates.
 
-## Managed MCP servers
+## For every environment
 
-### For every environment
-
-Add a repeatable `--mcp-server` flag to the operator:
+Add repeatable flags to the operator deployment.
 
 ```yaml
 - --mcp-server=litellm=https://litellm.example.com/mcp
-- --mcp-server=docs=https://docs.example.com/mcp
+- --plugin-marketplace=company=https://github.com/example/plugins.git
+- --plugin=code-review@company
 ```
 
-### For one environment
+## For one environment
 
-Users add their own in their `T3Environment`. See
-[`examples/environments/mcp-servers.yaml`](../examples/environments/mcp-servers.yaml):
+Add entries to the user's [T3Environment](../examples/environments/mcp-servers.yaml).
 
 ```yaml
 spec:
   mcpServers:
     team:
       url: https://team.example.com/mcp
+  pluginMarketplaces:
+    personal:
+      url: https://github.com/example/personal-plugins.git
+  plugins:
+    - code-review@company
+    - dev-tools@personal
 ```
 
-With the flags above, this environment gets `litellm`, `docs` and `team`.
+With the operator flags above, both agents get the `litellm` and `team` servers, both marketplaces, and one entry
+each for `code-review@company` and `dev-tools@personal`. You can use any of the three settings independently.
 
-### Rules
+## Managed MCP servers
 
-- **HTTPS only, no credentials.** Never put tokens in the URL or its query string. Each user signs in through
-  [T3 Code](https://t3.codes/docs/tools), which stores the OAuth grants on the home volume and shares them across
-  supported agents in that environment. Changing a server's name or URL can require signing in again.
-- **Names** start with a lowercase letter and have up to 48 lowercase letters, digits, hyphens or underscores.
-  `t3-code` and `t3-code-direct` are reserved.
-- **Up to 64** personal servers per environment, not counting the operator's.
-- **Operator names win.** If an environment uses a name the operator also sets, the operator's URL is used and the
-  `MCPServerConflict` condition lists the entries to rename:
+Use HTTPS endpoints without credentials. Keep tokens out of URLs, including query strings. When an agent needs
+OAuth, follow its sign-in prompt in T3 Code. Claude Code and Codex can each ask you to sign in.
 
-  ```sh
-  kubectl get t3env alice -o jsonpath='{.status.conditions[?(@.type=="MCPServerConflict")].message}'
-  ```
+If a name appears at both levels, the operator's URL wins. The existing `MCPServerConflict` condition lists
+the environment entries to rename.
 
-Users can still add other servers themselves in T3 Code under Settings → Tools.
+```sh
+kubectl get t3env alice -o jsonpath='{.status.conditions[?(@.type=="MCPServerConflict")].message}'
+```
 
-### How it works
+## Plugins and marketplaces
 
-With any managed servers, the operator enables T3 Code's Labs MCP gateway and locks each named entry with
-[managed policy](https://t3.codes/docs/managed-policy). It writes the policy to the `t3code-policy` ConfigMap, which
-the T3 Code container mounts read-only at `/etc/t3code/policy.json`.
+Use a marketplace's declared name and its HTTPS Git repository URL. Each agent needs a compatible catalog in that
+repository. Check that both catalogs offer the plugin IDs you enable. To distribute just skills, use a plugin that
+contains only skills. Avoid adding the same MCP server separately if a plugin already supplies it.
 
-Changes to the effective policy restart the environment. Removing the last managed server removes the file and
-restores the user's own T3 Code settings.
+The operator's marketplace URL takes precedence when names overlap. Plugins from both lists are enabled by their
+full `plugin@marketplace` ID. Repeating an ID has no effect. A plugin can reference a marketplace already available
+to the agents.
 
-T3 Code can refuse to start on a policy setting it doesn't know. Check that pinned (`spec.version`) and custom
-(`spec.image`) environments are new enough before you roll out managed servers.
+Private repositories require [Git access](git-and-github.md) in the environment. If access is unavailable when
+an agent starts, the plugin may only become available in a later session. The operator never fetches repositories
+or waits for plugin installation.
+
+## Configuration files
+
+The `t3code-policy` ConfigMap supplies read-only files to the T3 Code container. Changes to the effective files
+restart the environment. Removing an entry withdraws its declaration. The operator leaves user files, credentials
+and plugin caches on the home volume alone.
+
+| File | Contents |
+|---|---|
+| `/etc/claude-code/managed-settings.d/10-t3code.json` | [Additional MCP servers](https://code.claude.com/docs/en/managed-mcp#provide-servers-through-managed-settings), [marketplaces and enabled plugins](https://code.claude.com/docs/en/plugins/org), and the connector setting when needed |
+| `/etc/codex/config.toml` | [System defaults](https://developers.openai.com/codex/config-reference/) for MCP servers, marketplaces and plugins. User and trusted project settings can override them. |
+| `/etc/codex/requirements.toml` | `features.apps = false` while cloud connectors are disabled |
+
+## Upgrading from the T3 Code MCP gateway
+
+Apply the updated CRD and operator together. Keep existing `--mcp-server` flags and `spec.mcpServers` entries.
+The next rollout removes the operator's `/etc/t3code/policy.json` mount and delivers the endpoints directly to
+Claude Code and Codex. Use agent versions that support the settings above, including Claude Code's
+`managedMcpServers`.
+
+Gateway sign-ins do not transfer to the agents. Expect to sign in again. Check **Settings → Tools** for personal
+T3 Code entries that could duplicate the new configuration. Other agents that relied on the operator's gateway
+entries need their own setup.
 
 ## Cloud connectors
 
-By default, Claude Code and Codex skip connectors from the user's claude.ai and ChatGPT accounts, even in environments
-without managed MCP servers. This avoids duplicate tools when the same service is also configured in T3 Code.
-
-To let both providers load account connectors, set this in the environment:
+By default, Claude Code and Codex skip connectors from the user's claude.ai and ChatGPT accounts. To let both
+agents load account connectors, set this in the environment.
 
 ```yaml
 spec:
   enableCloudConnectors: true
 ```
 
-Set it to `false` or remove it to turn them off again. Either change restarts only that environment, and keeps
-sign-ins, personal configuration files and T3 Code MCP servers intact.
+Opting in removes `disableClaudeAiConnectors` from Claude's settings and the Codex requirements file. Explicit
+MCP servers, marketplaces and plugins stay configured. Set the field to `false` or remove it to disable account
+connectors again.
 
-### How it works
-
-While connectors are off, the `t3code-policy` ConfigMap adds two read-only files to the T3 Code container:
-
-| Provider | File | Setting |
-|---|---|---|
-| Claude Code | `/etc/claude-code/managed-settings.d/10-t3code.json` | `disableClaudeAiConnectors` in [managed settings](https://code.claude.com/docs/en/managed-settings) |
-| Codex | `/etc/codex/requirements.toml` | `features.apps = false` in [managed configuration](https://developers.openai.com/codex/enterprise/managed-configuration/) |
-
-Opting in removes both files, leaving connector availability to each provider and the user's account settings.
-
-See also: [`T3Environment` reference](reference/t3environment.md#specmcpservers) ·
-[Operator flags](reference/operator-flags.md#environments)
+See also [T3Environment reference](reference/t3environment.md#specmcpservers) and
+[operator flags](reference/operator-flags.md#environments).

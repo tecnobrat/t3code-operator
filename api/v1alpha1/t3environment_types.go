@@ -47,14 +47,26 @@ type T3EnvironmentSpec struct {
 	// +optional
 	DisplayName string `json:"displayName,omitempty"`
 
-	// MCPServers adds named HTTPS servers to T3 Code's managed MCP gateway. Operator-wide names take precedence.
+	// MCPServers supplies HTTPS endpoints to Claude Code and Codex. Operator-wide names take precedence.
 	// +kubebuilder:validation:MaxProperties=64
 	// +kubebuilder:validation:XValidation:rule="self.all(n, n.matches('^[a-z][a-z0-9_-]{0,47}$') && !(n in ['t3-code', 't3-code-direct']))",message="use an unreserved T3 Code MCP server name of up to 48 lowercase letters, digits, hyphens or underscores starting with a letter"
 	// +optional
 	MCPServers map[string]MCPServer `json:"mcpServers,omitempty"`
 
+	// PluginMarketplaces registers Git marketplaces by name. Operator-wide names take precedence.
+	// +kubebuilder:validation:MaxProperties=64
+	// +kubebuilder:validation:XValidation:rule="self.all(n, n.matches('^[a-z0-9][a-z0-9_-]{0,63}$'))",message="use a lowercase marketplace name of up to 64 letters, digits, hyphens or underscores starting with a letter or digit"
+	// +optional
+	PluginMarketplaces map[string]PluginMarketplace `json:"pluginMarketplaces,omitempty"`
+
+	// Plugins enables the listed plugin@marketplace IDs alongside operator-wide plugins.
+	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:items:Pattern=`^[a-z0-9][a-z0-9_-]{0,63}@[a-z0-9][a-z0-9_-]{0,63}$`
+	// +optional
+	Plugins []string `json:"plugins,omitempty"`
+
 	// EnableCloudConnectors lets Claude Code and Codex load connectors from the user's claude.ai and ChatGPT
-	// accounts. Defaults to false. T3 Code's MCP servers are unaffected.
+	// accounts. Defaults to false. Explicit MCP servers are unaffected.
 	// +optional
 	EnableCloudConnectors bool `json:"enableCloudConnectors,omitempty"`
 
@@ -90,10 +102,18 @@ type TailscaleSpec struct {
 }
 
 type MCPServer struct {
-	// URL is the public endpoint. Never include credentials here. Users sign in through T3 Code.
+	// URL is the public endpoint. Never include credentials here. Each provider handles sign-in.
 	// +kubebuilder:validation:MaxLength=2048
 	// +kubebuilder:validation:Pattern=`^https://[^/@?#{}\s\\]+([/?][^#{}\s\\]*)?$`
 	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getHostname() != '' && (url(self).getPort() == '' || int(url(self).getPort()) <= 65535)",message="provide a valid HTTPS endpoint"
+	URL string `json:"url"`
+}
+
+type PluginMarketplace struct {
+	// URL is the HTTPS Git repository URL without credentials, query or fragment.
+	// +kubebuilder:validation:MaxLength=2048
+	// +kubebuilder:validation:Pattern=`^https://[^/@?#{}\s\\]+/[^?#{}\s\\]+$`
+	// +kubebuilder:validation:XValidation:rule="isURL(self) && url(self).getHostname() != '' && (url(self).getPort() == '' || int(url(self).getPort()) <= 65535)",message="provide a valid HTTPS repository URL"
 	URL string `json:"url"`
 }
 

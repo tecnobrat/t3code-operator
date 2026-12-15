@@ -34,8 +34,8 @@ desktop app directly or [revoke a paired device](docs/environments.md#revoke-a-d
   on the same tailnet without installing a separate Kubernetes operator.
 - **[Suspend and resume](docs/environments.md#suspend-and-resume).** Stop an idle environment to free up CPU and
   memory. The home volume keeps the user's code, [tools](docs/environments.md#install-development-tools) and logins.
-- **[MCP servers and connectors](docs/mcp-and-connectors.md).** Share MCP servers across the team or add them to
-  one environment. Opt in to Claude Code and Codex account connectors per environment.
+- **[MCP servers, plugins and connectors](docs/mcp-and-connectors.md).** Share MCP servers and plugins with every
+  environment or just one. Configure Claude Code and Codex account connectors per environment.
 - **[Release channels](docs/environments.md#choose-a-t3-code-version).** Follow stable or nightly builds, pin a
   T3 Code version or run a custom image for an individual user.
 
@@ -96,7 +96,7 @@ or **Show QR code**. Then add your coding agents from T3 Code's provider setting
 | [Authentication](docs/authentication.md) | Identity headers, Traefik forwardAuth and native OIDC |
 | [Environments](docs/environments.md) | Creating, pairing, suspending, deleting, channels and versions |
 | [Git and GitHub](docs/git-and-github.md) | Commit identity and the GitHub auth modes |
-| [MCP servers and connectors](docs/mcp-and-connectors.md) | Managed MCP servers and claude.ai/ChatGPT connectors |
+| [MCP servers, plugins and connectors](docs/mcp-and-connectors.md) | Native MCP servers, plugin marketplaces and account connectors |
 | [Tailscale](docs/tailscale.md) | Linking environments over a tailnet |
 | [Security model](docs/security.md) | Trust boundaries and what the operator does and doesn't protect |
 

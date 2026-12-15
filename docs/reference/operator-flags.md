@@ -53,6 +53,8 @@ For example, to have a monitoring tool health-check every environment:
 | `--image-refresh-interval` | `5m` | How often to resolve each environment's image tag to a digest and roll it onto a new build. `0` runs tags as they are, so environments only update when their pods restart. |
 | `--image-pull-secret` | none | Pull secret for environment pods. It must exist in each environment namespace. |
 | `--mcp-server name=https://host/path` | none | [Managed MCP server](../mcp-and-connectors.md) for every environment. Repeatable, with distinct names. |
+| `--plugin-marketplace name=https://host/repo.git` | none | [Git marketplace](../mcp-and-connectors.md#plugins-and-marketplaces) for both agents in every environment. Repeatable with distinct names. |
+| `--plugin plugin@marketplace` | none | Enable a plugin for both agents in every environment. Repeatable. |
 | `--tailscale-required-tailnet` | none | Tailnet ID, such as `T123456CNTRL`, that [Tailscale](../tailscale.md)-enabled environments may join. |
 
 Image tag lookups use registry credentials from the Docker config at `$DOCKER_CONFIG`, or are anonymous without one.

@@ -183,4 +183,4 @@ The `Ready` condition explains what the environment is waiting for, and `status.
 pinned by digest unless it comes from `spec.image`. See the [status reference](reference/t3environment.md#status).
 
 See also: [`T3Environment` reference](reference/t3environment.md) · [Git and GitHub](git-and-github.md) ·
-[MCP servers and connectors](mcp-and-connectors.md)
+[MCP servers, plugins and connectors](mcp-and-connectors.md)

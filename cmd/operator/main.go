@@ -6,13 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
-	"net/url"
 	"os"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
@@ -71,38 +67,10 @@ func (c *cidrsFlag) Set(v string) error {
 	return nil
 }
 
-var mcpName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
-
-func parseMCPServers(values []string) (map[string]string, error) {
-	servers := make(map[string]string, len(values))
-	for _, v := range values {
-		name, endpoint, ok := strings.Cut(v, "=")
-		if !ok || !mcpName.MatchString(name) || name == "t3-code" || name == "t3-code-direct" {
-			return nil, errors.New("--mcp-server expects name=https://host/path with an unreserved T3 Code server name")
-		}
-		if _, exists := servers[name]; exists {
-			return nil, fmt.Errorf("duplicate --mcp-server name %q", name)
-		}
-		u, err := url.ParseRequestURI(endpoint)
-		if err != nil || !strings.HasPrefix(endpoint, "https://") || u.Hostname() == "" || u.User != nil ||
-			strings.ContainsAny(endpoint, " #{}\\") || utf8.RuneCountInString(endpoint) > 2048 {
-			return nil, fmt.Errorf("--mcp-server %q requires a valid HTTPS URL without credentials or fragments", name)
-		}
-		if port := u.Port(); port != "" {
-			if _, err := strconv.ParseUint(port, 10, 16); err != nil {
-				return nil, fmt.Errorf("invalid port for --mcp-server %q", name)
-			}
-		}
-		servers[name] = endpoint
-	}
-	return servers, nil
-}
-
 func parseOptions(args []string, getenv func(string) string) (options, error) {
 	o := options{env: environment.Config{RouteAnnotations: map[string]string{}}}
 	fs := flag.NewFlagSet("t3code-operator", flag.ContinueOnError)
-	// Validate after parsing so flag errors never echo a URL containing credentials.
-	var servers []string
+	var tools toolFlags
 	var authMode, scopes string
 	var oidc webadmin.OIDCConfig
 	fs.StringVar(&authMode, "auth-mode", "headers", "Admin authentication: headers or oidc")
@@ -113,10 +81,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	fs.StringVar(&oidc.GroupsClaim, "oidc-groups-claim", "groups", "ID token string array containing group names")
 	fs.StringVar(&scopes, "oidc-scopes", "profile email", "Space-separated scopes in addition to openid")
 	fs.DurationVar(&oidc.Duration, "session-duration", 15*time.Minute, "Maximum OIDC session duration")
-	fs.Func("mcp-server", "name=https://host/path MCP server managed in every environment, repeatable", func(v string) error {
-		servers = append(servers, v)
-		return nil
-	})
+	tools.register(fs)
 	fs.StringVar(&o.env.DefaultImage, "environment-image", imageRepository+"environment:latest", "Environment image for the latest channel; spec.version replaces its tag")
 	fs.StringVar(&o.env.NightlyImage, "environment-nightly-image", imageRepository+"environment-nightly:latest", "Environment image for the nightly channel; spec.version replaces its tag")
 	fs.StringVar(&o.env.HostnameSuffix, "hostname-suffix", "", "Appended to the environment name to form its hostname, e.g. .t3.example.com")
@@ -142,8 +107,7 @@ func parseOptions(args []string, getenv func(string) string) (options, error) {
 	}
 
 	var err error
-	o.env.MCPServers, err = parseMCPServers(servers)
-	errs := []error{err}
+	errs := []error{tools.apply(&o.env)}
 	switch authMode {
 	case "headers":
 		fs.Visit(func(f *flag.Flag) {

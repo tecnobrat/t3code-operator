@@ -73,7 +73,7 @@ spec:
               enableCloudConnectors:
                 description: |-
                   EnableCloudConnectors lets Claude Code and Codex load connectors from the user's claude.ai and ChatGPT
-                  accounts. Defaults to false. T3 Code's MCP servers are unaffected.
+                  accounts. Defaults to false. Explicit MCP servers are unaffected.
                 type: boolean
               git:
                 description: Git configures commit identity and GitHub access at environment
@@ -150,7 +150,7 @@ spec:
                   properties:
                     url:
                       description: URL is the public endpoint. Never include credentials
-                        here. Users sign in through T3 Code.
+                        here. Each provider handles sign-in.
                       maxLength: 2048
                       pattern: ^https://[^/@?#{}\s\\]+([/?][^#{}\s\\]*)?$
                       type: string
@@ -161,8 +161,8 @@ spec:
                   required:
                   - url
                   type: object
-                description: MCPServers adds named HTTPS servers to T3 Code's managed
-                  MCP gateway. Operator-wide names take precedence.
+                description: MCPServers supplies HTTPS endpoints to Claude Code and
+                  Codex. Operator-wide names take precedence.
                 maxProperties: 64
                 type: object
                 x-kubernetes-validations:
@@ -175,6 +175,38 @@ spec:
                   the identity header, allowed into the admin app. Defaults to the
                   resource name.
                 type: string
+              pluginMarketplaces:
+                additionalProperties:
+                  properties:
+                    url:
+                      description: URL is the HTTPS Git repository URL without credentials,
+                        query or fragment.
+                      maxLength: 2048
+                      pattern: ^https://[^/@?#{}\s\\]+/[^?#{}\s\\]+$
+                      type: string
+                      x-kubernetes-validations:
+                      - message: provide a valid HTTPS repository URL
+                        rule: isURL(self) && url(self).getHostname() != '' && (url(self).getPort()
+                          == '' || int(url(self).getPort()) <= 65535)
+                  required:
+                  - url
+                  type: object
+                description: PluginMarketplaces registers Git marketplaces by name.
+                  Operator-wide names take precedence.
+                maxProperties: 64
+                type: object
+                x-kubernetes-validations:
+                - message: use a lowercase marketplace name of up to 64 letters, digits,
+                    hyphens or underscores starting with a letter or digit
+                  rule: self.all(n, n.matches('^[a-z0-9][a-z0-9_-]{0,63}$'))
+              plugins:
+                description: Plugins enables the listed plugin@marketplace IDs alongside
+                  operator-wide plugins.
+                items:
+                  pattern: ^[a-z0-9][a-z0-9_-]{0,63}@[a-z0-9][a-z0-9_-]{0,63}$
+                  type: string
+                maxItems: 64
+                type: array
               resources:
                 description: |-
                   Resources for the environment container. CPU and memory quantities must not be negative and a request must not
