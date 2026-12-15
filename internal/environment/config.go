@@ -7,14 +7,16 @@ import (
 )
 
 type Config struct {
-	OIDCURL          string
-	DefaultImage     string
-	NightlyImage     string
-	HostnameSuffix   string
-	GatewayName      string
-	GatewayNamespace string
-	ImagePullSecret  string
-	MCPServers       map[string]string
+	OIDCURL            string
+	DefaultImage       string
+	NightlyImage       string
+	HostnameSuffix     string
+	GatewayName        string
+	GatewayNamespace   string
+	ImagePullSecret    string
+	MCPServers         map[string]string
+	PluginMarketplaces map[string]string
+	Plugins            []string
 
 	TailscaleRequiredTailnet string
 

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
+	"github.com/pelletier/go-toml/v2"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/utils/ptr"
 
@@ -20,57 +22,86 @@ type PolicyFile struct {
 	content   string
 }
 
-func PolicyFiles(env *t3codev1alpha1.T3Environment, cfg Config) ([]PolicyFile, error) {
-	policy, err := t3Policy(env, cfg)
-	if err != nil {
-		return nil, err
-	}
-	var files []PolicyFile
-	if policy != "" {
-		files = append(files, PolicyFile{"/etc/t3code/policy.json", policy})
-	}
-	if id := cfg.TailscaleRequiredTailnet; env.Spec.Tailscale.Enabled && id != "" {
-		files = append(files, PolicyFile{"/etc/tailscale/syspolicy.json", fmt.Sprintf(`{"Tailnet":%q}`, "required:"+id)})
-	}
-	if !env.Spec.EnableCloudConnectors {
-		files = append(files,
-			PolicyFile{"/etc/claude-code/managed-settings.d/10-t3code.json", `{"disableClaudeAiConnectors":true}`},
-			PolicyFile{"/etc/codex/requirements.toml", "[features]\napps = false\n"},
-		)
-	}
-	return files, nil
+type claudeSettings struct {
+	DisableConnectors bool                         `json:"disableClaudeAiConnectors,omitempty"`
+	Servers           map[string]map[string]string `json:"managedMcpServers,omitempty"`
+	Marketplaces      map[string]claudeMarketplace `json:"extraKnownMarketplaces,omitempty"`
+	Plugins           map[string]bool              `json:"enabledPlugins,omitempty"`
 }
 
-func t3Policy(env *t3codev1alpha1.T3Environment, cfg Config) (string, error) {
-	if len(env.Spec.MCPServers) == 0 && len(cfg.MCPServers) == 0 {
-		return "", nil
-	}
+type claudeMarketplace struct {
+	Source     map[string]string `json:"source"`
+	AutoUpdate bool              `json:"autoUpdate"`
+}
 
-	settings := map[string]any{
-		"mcpGatewayEnabled": map[string]any{"value": true, "locked": true},
+type codexSettings struct {
+	Servers      map[string]map[string]string `toml:"mcp_servers,omitempty"`
+	Marketplaces map[string]map[string]string `toml:"marketplaces,omitempty"`
+	Plugins      map[string]map[string]bool   `toml:"plugins,omitempty"`
+}
+
+func PolicyFiles(env *t3codev1alpha1.T3Environment, cfg Config) ([]PolicyFile, error) {
+	spec := env.Spec
+	claude := claudeSettings{
+		DisableConnectors: !spec.EnableCloudConnectors,
+		Servers:           make(map[string]map[string]string),
+		Marketplaces:      make(map[string]claudeMarketplace),
+		Plugins:           make(map[string]bool),
 	}
-	// Policy validation round-trips the full transport, including defaults. Lock only the named entry.
-	add := func(name, endpoint string) {
-		settings["mcpServers."+name] = map[string]any{
-			"locked": true,
-			"value": map[string]any{
-				"enabled":   true,
-				"transport": map[string]any{"type": "http", "url": endpoint, "headers": []string{}},
-			},
-		}
+	codex := codexSettings{
+		Servers:      make(map[string]map[string]string),
+		Marketplaces: make(map[string]map[string]string),
+		Plugins:      make(map[string]map[string]bool),
 	}
-	for name, server := range env.Spec.MCPServers {
-		add(name, server.URL)
+	addServer := func(name, endpoint string) {
+		claude.Servers[name] = map[string]string{"type": "http", "url": endpoint}
+		codex.Servers[name] = map[string]string{"url": endpoint}
+	}
+	for name, server := range spec.MCPServers {
+		addServer(name, server.URL)
 	}
 	for name, endpoint := range cfg.MCPServers {
-		add(name, endpoint)
+		addServer(name, endpoint)
 	}
-	data, err := json.Marshal(map[string]any{
-		"schemaVersion": 1,
-		"organization":  ManagedByValue,
-		"settings":      settings,
-	})
-	return string(data), err
+
+	addMarketplace := func(name, repo string) {
+		claude.Marketplaces[name] = claudeMarketplace{Source: map[string]string{"source": "git", "url": repo}, AutoUpdate: true}
+		codex.Marketplaces[name] = map[string]string{"source_type": "git", "source": repo}
+	}
+	for name, market := range spec.PluginMarketplaces {
+		addMarketplace(name, market.URL)
+	}
+	for name, repo := range cfg.PluginMarketplaces {
+		addMarketplace(name, repo)
+	}
+	for _, id := range slices.Concat(spec.Plugins, cfg.Plugins) {
+		claude.Plugins[id] = true
+		codex.Plugins[id] = map[string]bool{"enabled": true}
+	}
+
+	hasTools := len(claude.Servers)+len(claude.Marketplaces)+len(claude.Plugins) > 0
+	var files []PolicyFile
+	if claude.DisableConnectors || hasTools {
+		data, err := json.Marshal(claude)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, PolicyFile{"/etc/claude-code/managed-settings.d/10-t3code.json", string(data)})
+	}
+	if hasTools {
+		data, err := toml.Marshal(codex)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, PolicyFile{"/etc/codex/config.toml", string(data)})
+	}
+	if !spec.EnableCloudConnectors {
+		files = append(files, PolicyFile{"/etc/codex/requirements.toml", "[features]\napps = false\n"})
+	}
+	if id := cfg.TailscaleRequiredTailnet; spec.Tailscale.Enabled && id != "" {
+		files = append(files, PolicyFile{"/etc/tailscale/syspolicy.json", fmt.Sprintf(`{"Tailnet":%q}`, "required:"+id)})
+	}
+	return files, nil
 }
 
 // Content-specific keys roll the pod and prevent it from starting with stale files

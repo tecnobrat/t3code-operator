@@ -27,6 +27,11 @@ spec:
   mcpServers:
     team:
       url: https://team.example.com/mcp
+  pluginMarketplaces:
+    personal:
+      url: https://github.com/example/personal-plugins.git
+  plugins:
+    - dev-tools@personal
   enableCloudConnectors: false
   tailscale:
     enabled: false
@@ -54,6 +59,8 @@ most 52 characters.
 | `resources` | [ResourceRequirements](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) | none | CPU and memory for the T3 Code container. Negative values and requests above limits are rejected. |
 | `git` | [`git`](#specgit) | none | Commit identity and GitHub access. |
 | `mcpServers` | map of [`mcpServers`](#specmcpservers) | none | Personal managed MCP servers. |
+| `pluginMarketplaces` | [map](#specpluginmarketplaces) | none | Additional Git marketplaces for Claude Code and Codex. |
+| `plugins` | [string list](#specplugins) | none | Plugins to enable in both agents. |
 | `enableCloudConnectors` | bool | `false` | Lets Claude Code and Codex load connectors from the user's claude.ai and ChatGPT accounts. See [Cloud connectors](../mcp-and-connectors.md#cloud-connectors). |
 | `tailscale` | [`tailscale`](#spectailscale) | off | User-managed tailnet access. |
 
@@ -87,6 +94,19 @@ A map from server name to server. See [MCP servers](../mcp-and-connectors.md#man
 
 At most 64 entries. Names that the operator also sets with `--mcp-server` are ignored and reported in
 `MCPServerConflict`.
+
+### `spec.pluginMarketplaces`
+
+A map of up to 64 marketplace names to objects with a required `url` field. Use an HTTPS Git repository URL of
+up to 2048 characters without credentials, query or fragment. A marketplace name starts with a lowercase letter
+or digit and contains up to 64 lowercase letters, digits, hyphens or underscores. Operator-wide marketplace
+URLs take precedence.
+
+### `spec.plugins`
+
+A list of up to 64 `plugin@marketplace` strings. Both parts follow the marketplace naming rules. The operator
+combines this list with all `--plugin` flags and includes each ID once.
+See [plugins and marketplaces](../mcp-and-connectors.md#plugins-and-marketplaces).
 
 ### `spec.tailscale`
 

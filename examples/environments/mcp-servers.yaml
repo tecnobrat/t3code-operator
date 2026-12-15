@@ -1,5 +1,5 @@
 ---
-# A personal MCP server, added to any the operator manages with --mcp-server. Users sign in from T3 Code.
+# Personal entries supplement the operator settings for both Claude Code and Codex.
 apiVersion: t3code.tecnobrat.com/v1alpha1
 kind: T3Environment
 metadata:
@@ -9,3 +9,8 @@ spec:
   mcpServers:
     team:
       url: https://team.example.com/mcp
+  pluginMarketplaces:
+    personal:
+      url: https://github.com/example/personal-plugins.git
+  plugins:
+    - dev-tools@personal

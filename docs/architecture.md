@@ -25,7 +25,7 @@ flowchart LR
 | Service | Exposes both containers' ports. |
 | HTTPRoute | `<name><hostname-suffix>` on your Gateway. Sends `/_admin` to the sidecar and everything else to T3 Code. |
 | NetworkPolicy | Admits only `--ingress-namespace` and `--ingress-cidr`. |
-| ConfigMap `t3code-policy` | Managed policy files for T3 Code, Claude Code, Codex and Tailscale, when any apply. See [MCP servers and connectors](mcp-and-connectors.md) and [Tailscale](tailscale.md). |
+| ConfigMap `t3code-policy` | Managed files for Claude Code, Codex and Tailscale, when any apply. See [MCP servers, plugins and connectors](mcp-and-connectors.md) and [Tailscale](tailscale.md). |
 | Middleware | Only with `--traefik-forward-auth-url`: a Traefik forwardAuth Middleware attached to `/_admin`. |
 
 ### The two containers

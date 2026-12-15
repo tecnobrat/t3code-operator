@@ -111,10 +111,12 @@ func TestCloudConnectorOptIn(t *testing.T) {
 	if err := k8sClient.Patch(ctx, env, patch); err != nil {
 		t.Fatal(err)
 	}
-	want["/etc/t3code/policy.json"] = endpoint
+	want["/etc/claude-code/managed-settings.d/10-t3code.json"] = endpoint
+	want["/etc/codex/config.toml"] = endpoint
 	check(want)
 	patchSpec(true)
-	check(map[string]string{"/etc/t3code/policy.json": endpoint})
+	delete(want, "/etc/codex/requirements.toml")
+	check(want)
 }
 
 func TestMCPPolicyLifecycle(t *testing.T) {
@@ -127,14 +129,18 @@ func TestMCPPolicyLifecycle(t *testing.T) {
 	cmKey := key(ns, environment.PolicyName)
 	d := waitForDeployment(t, ns)
 	pod := d.Spec.Template.Spec
-	if len(pod.Volumes) != 2 || len(pod.Containers[0].VolumeMounts) != 2 || len(pod.Containers[1].VolumeMounts) != 1 {
+	if len(pod.Volumes) != 2 || len(pod.Containers[0].VolumeMounts) != 3 || len(pod.Containers[1].VolumeMounts) != 1 {
 		t.Fatal("expected a policy volume mounted only in the T3 server")
 	}
-	mount := pod.Containers[0].VolumeMounts[1]
 	volume := pod.Volumes[1]
-	if mount.Name != volume.Name || !mount.ReadOnly || mount.MountPath != "/etc/t3code/policy.json" || mount.SubPath != "policy.json" ||
-		volume.ConfigMap == nil || volume.ConfigMap.Name != cmKey.Name || len(volume.ConfigMap.Items) != 1 || volume.ConfigMap.Items[0].Path != mount.SubPath {
-		t.Fatalf("mount = %+v, volume = %+v", mount, volume)
+	if volume.ConfigMap == nil || volume.ConfigMap.Name != cmKey.Name || len(volume.ConfigMap.Items) != 2 {
+		t.Fatalf("volume = %+v", volume)
+	}
+	for i, path := range []string{"/etc/claude-code/managed-settings.d/10-t3code.json", "/etc/codex/config.toml"} {
+		mount := pod.Containers[0].VolumeMounts[i+1]
+		if mount.Name != volume.Name || !mount.ReadOnly || mount.MountPath != path || volume.ConfigMap.Items[i].Path != mount.SubPath {
+			t.Fatalf("mount = %+v, volume = %+v", mount, volume)
+		}
 	}
 	first := volume.ConfigMap.Items[0].Key
 	cm := &corev1.ConfigMap{}
@@ -168,16 +174,18 @@ func TestMCPPolicyLifecycle(t *testing.T) {
 		if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(d), next); err != nil {
 			return err
 		}
-		second := next.Spec.Template.Spec.Volumes[1].ConfigMap.Items[0].Key
-		if second == first {
-			return fmt.Errorf("policy change did not roll the pod")
-		}
 		updated := &corev1.ConfigMap{}
 		if err := k8sClient.Get(ctx, cmKey, updated); err != nil {
 			return err
 		}
-		if len(updated.Data) != 1 || !strings.Contains(updated.Data[second], "https://new.test/mcp") {
+		items := next.Spec.Template.Spec.Volumes[1].ConfigMap.Items
+		if len(updated.Data) != 2 || len(items) != 2 {
 			return fmt.Errorf("unexpected policy data %v", updated.Data)
+		}
+		for i, item := range items {
+			if item.Key == volume.ConfigMap.Items[i].Key || !strings.Contains(updated.Data[item.Key], "https://new.test/mcp") {
+				return fmt.Errorf("waiting for updated %s", item.Path)
+			}
 		}
 		return nil
 	})
@@ -265,5 +273,25 @@ func TestMCPPolicyLeavesUnownedConfigMapAlone(t *testing.T) {
 	}
 	if err := c.Get(ctx, client.ObjectKeyFromObject(cm), got); err != nil || got.Data["existing"] != "keep" || controllerUID(got) != other.UID {
 		t.Fatalf("modified another controller's ConfigMap %v, err = %v", got, err)
+	}
+}
+
+func TestRejectsInvalidPlugins(t *testing.T) {
+	for _, tc := range []struct{ name, repo, id string }{
+		{"bad.name", "https://git.test/a", "review@lab"},
+		{"lab", "https://git.test", "review@lab"},
+		{"lab", "http://git.test/a", "review@lab"},
+		{"lab", "https://user@git.test/a", "review@lab"},
+		{"lab", "https://git.test/a?key=value", "review@lab"},
+		{"lab", "https://git.test/a#fragment", "review@lab"},
+		{"lab", "https://git.test/a", "missing"},
+		{"lab", "https://git.test/a", "review@bad@lab"},
+	} {
+		env := &t3codev1alpha1.T3Environment{ObjectMeta: metav1.ObjectMeta{Name: "bad-plugin"}}
+		env.Spec.PluginMarketplaces = map[string]t3codev1alpha1.PluginMarketplace{tc.name: {URL: tc.repo}}
+		env.Spec.Plugins = []string{tc.id}
+		if err := k8sClient.Create(t.Context(), env, client.DryRunAll); !apierrors.IsInvalid(err) {
+			t.Errorf("%v: err = %v, want Invalid", tc, err)
+		}
 	}
 }
