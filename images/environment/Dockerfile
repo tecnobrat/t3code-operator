@@ -23,9 +23,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS base
 
 # renovate: datasource=github-releases depName=jdx/mise
-ARG MISE_VERSION=2026.12.10
+ARG MISE_VERSION=2026.12.13
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_VERSION=2.107.0
+ARG GH_VERSION=2.108.0
 
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
@@ -59,7 +59,7 @@ COPY --chmod=0755 images/environment/entrypoint.sh /usr/local/bin/t3code-entrypo
 # Each channel pins its own release in its own stage, so bumping one leaves the other image's layers untouched.
 FROM base AS channel-latest
 # renovate: datasource=github-releases depName=pingdotgg/t3code
-ARG T3CODE_LATEST_VERSION=0.1.16
+ARG T3CODE_LATEST_VERSION=0.1.17
 ENV T3CODE_VERSION=${T3CODE_LATEST_VERSION}
 
 FROM base AS channel-nightly
