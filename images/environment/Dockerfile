@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS base
 
 # renovate: datasource=github-releases depName=jdx/mise
-ARG MISE_VERSION=2026.12.16
+ARG MISE_VERSION=2026.12.17
 # renovate: datasource=github-releases depName=cli/cli
 ARG GH_VERSION=2.108.0
 
