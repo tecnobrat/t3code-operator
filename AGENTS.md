@@ -84,8 +84,10 @@ there rather than duplicating bare invocations in workflows or documentation. Ev
 repository commands only as `mise run --skip-tools <task>`, and new logic a workflow needs becomes a task first. Never
 call a mise-managed tool from a workflow directly, through `mise exec` or `mise which`, or in an inline script; list the
 tools the job needs in its `jdx/mise-action` `install_args` instead. The mise and Go caches restore for both
-event types and save only from `main`. Concurrency is job-level, and every job's group includes a key unique to that
-job, so stale runs are cancelled per job and jobs never cancel each other.
+event types and save only from `main`. The `lint` and `test` Go caches restore only on an exact `go.sum` and `mise.toml`
+match; don't add `restore-keys`, which would carry old module versions into every new cache. Concurrency is job-level,
+and every job's group includes a key unique to that job, so stale runs are cancelled per job and jobs never cancel each
+other.
 
 Only pull requests validate all three images in parallel `Build (image: …)` jobs. On `main`, only the publishing
 workflows build images, for changed environment inputs or an operator release. Publishers write each image's

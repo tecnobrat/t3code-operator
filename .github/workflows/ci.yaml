@@ -36,8 +36,7 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
             ~/.cache/golangci-lint
-          key: ${{ runner.os }}-${{ runner.arch }}-go-lint-${{ hashFiles('go.sum') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-lint-
+          key: ${{ runner.os }}-${{ runner.arch }}-go-lint-${{ hashFiles('go.sum', 'mise.toml') }}
 
       - name: Lint, scan, and build
         run: "mise run --skip-tools lint ::: scan ::: build"
@@ -80,8 +79,7 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
             ~/.local/share/kubebuilder-envtest
-          key: ${{ runner.os }}-${{ runner.arch }}-go-test-${{ hashFiles('go.sum') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-test-
+          key: ${{ runner.os }}-${{ runner.arch }}-go-test-${{ hashFiles('go.sum', 'mise.toml') }}
 
       - name: Test with coverage
         id: run-tests
